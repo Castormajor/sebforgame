@@ -1,0 +1,781 @@
+// Point d'entrée : écrans (menu / jeu), HUD, contrôles tactiles + clavier, installation PWA, mises à jour.
+import { HEROES, heroById } from './heroes.js';
+import { GameEngine, GameStatus } from './engine.js';
+import { drawWorld, drawHeroAvatar, BASE_H, MIN_W } from './renderer.js';
+import { RetroAudio } from './audio.js';
+import { TRACKS, WORLD_LABELS } from './music.js';
+import { SpeechHelper } from './speech.js';
+import {
+  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, levelStars, heroSummary,
+  isLevelUnlocked, encodeDefi, decodeDefi, formatTime,
+} from './progress.js';
+import { drawShareCard, canvasToBlob, nativeShare, copyText } from './share.js';
+
+const $ = (sel) => document.querySelector(sel);
+const HS_KEY = 'SebForGameTourettePrefs.high_score';
+
+const audio = new RetroAudio();
+const speech = new SpeechHelper(audio);
+
+let engine = null;
+let hero = null;
+let running = false;
+let rafId = 0;
+let lastTs = 0;
+let highScore = 0;
+let overShown = false;
+let winShown = false;
+let progress = loadProgress();
+let run = { level: 'prairie', seed: null, defi: null, from: 'levels' }; // paramètres de la partie en cours
+let results = {}; // niveau → { stats, r } pour la partie en cours
+
+try { highScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0; } catch { /* stockage indisponible */ }
+
+const el = {
+  menu: $('#menu'), levels: $('#levels'), game: $('#game'), grid: $('#hero-grid'), record: $('#record'),
+  stage: $('#stage'), cv: $('#cv'),
+  hudLeft: $('#hud-left'), hudLevel: $('#hud-level'), hudHero: $('#hud-hero'), hudTrait: $('#hud-trait'),
+  hudLives: $('#hud-lives'), hudHearts: [...document.querySelectorAll('#hud-hearts .heart')],
+  hudScore: $('#hud-score'), hudPigs: $('#hud-pigs'),
+  over: $('#dlg-over'), win: $('#dlg-win'),
+  toast: $('#toast'), toastMsg: $('#toast-msg'), toastAction: $('#toast-action'),
+};
+const ctx = el.cv.getContext('2d', { alpha: false });
+
+// ------------------------------------------------------------------ utilitaires
+const pad = (n, len) => String(n).padStart(len, '0');
+
+function saveHighScore(score) {
+  if (score > highScore) {
+    highScore = score;
+    try { localStorage.setItem(HS_KEY, String(score)); } catch { /* ignore */ }
+  }
+}
+
+let toastTimer = 0;
+function toast(msg, { action = null, onAction = null, duration = 3500 } = {}) {
+  clearTimeout(toastTimer);
+  el.toastMsg.textContent = msg;
+  if (action) {
+    el.toastAction.textContent = action;
+    el.toastAction.hidden = false;
+    el.toastAction.onclick = () => { el.toast.hidden = true; onAction?.(); };
+  } else {
+    el.toastAction.hidden = true;
+    el.toastAction.onclick = null;
+  }
+  el.toast.hidden = false;
+  if (duration > 0) toastTimer = setTimeout(() => { el.toast.hidden = true; }, duration);
+}
+
+// ------------------------------------------------------------------ son
+function syncMuteIcons() {
+  const muted = audio.isMuted;
+  for (const btn of [$('#menu-sound'), $('#btn-mute')]) {
+    btn.classList.toggle('muted', muted);
+    btn.querySelector('use').setAttribute('href', muted ? '#i-mute' : '#i-vol');
+  }
+}
+function toggleMute() {
+  audio.unlock();
+  audio.isMuted = !audio.isMuted;
+  syncMuteIcons();
+}
+$('#menu-sound').addEventListener('click', toggleMute);
+$('#btn-mute').addEventListener('click', toggleMute);
+
+// ------------------------------------------------------------------ menu
+function buildMenu() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  el.grid.textContent = '';
+  for (const h of HEROES) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'hero-card';
+    card.style.setProperty('--c1', h.primary);
+    card.style.setProperty('--c2', h.secondary);
+    card.dataset.hero = h.id;
+    card.setAttribute('aria-label', `Jouer avec ${h.displayName} — ${h.comicTraitTitle}`);
+    card.innerHTML = `
+      <span class="avatar"><canvas width="${Math.round(58 * dpr)}" height="${Math.round(58 * dpr)}"></canvas></span>
+      <span class="card-body">
+        <span class="card-top">
+          <span class="card-name"></span>
+          <span class="go"><svg class="ic"><use href="#i-play"/></svg>GO</span>
+        </span>
+        <span class="trait-badge"></span>
+        <span class="trait-desc"></span>
+        <span class="card-stats"></span>
+      </span>`;
+    card.querySelector('.card-name').textContent = h.displayName;
+    card.querySelector('.trait-badge').textContent = `★ ${h.comicTraitTitle}`;
+    card.querySelector('.trait-desc').textContent = `(${h.comicTraitDesc})`;
+
+    const cv = card.querySelector('canvas');
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawHeroAvatar(g, h, 58);
+
+    card.addEventListener('click', () => openLevels(h));
+    el.grid.appendChild(card);
+  }
+  updateRecord();
+  refreshCardStats();
+}
+
+function refreshCardStats() {
+  progress = loadProgress();
+  for (const card of el.grid.children) {
+    const sum = heroSummary(progress, card.dataset.hero);
+    card.querySelector('.card-stats').textContent = `★ ${sum.stars}/${sum.maxStars}${sum.best ? ` · ${sum.best} pts` : ''}`;
+  }
+}
+
+// ------------------------------------------------------------------ niveaux (choix après le héros)
+const starsHtml = (arr) => arr.map((on) => `<span class="${on ? 'on' : ''}">★</span>`).join('');
+
+function openLevels(h, { push = true } = {}) {
+  hero = h;
+  progress = loadProgress();
+  const sum = heroSummary(progress, h.id);
+  el.levels.style.setProperty('--hero', h.primary);
+  $('#levels-title').textContent = h.displayName;
+  $('#levels-sub').textContent = `${h.title} · ★ ${sum.stars}/${sum.maxStars}${sum.best ? ` · record ${sum.best}` : ''}`;
+
+  const cv = $('#levels-avatar');
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  drawHeroAvatar(g, h, cv.width);
+
+  const grid = $('#level-grid');
+  grid.textContent = '';
+  for (const lv of LEVELS) {
+    const unlocked = isLevelUnlocked(progress, lv.id);
+    const stars = levelStars(progress, h.id, lv.id);
+    const best = progress.heroes[h.id]?.levels[lv.id]?.score || 0;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'level-card';
+    card.disabled = !unlocked;
+    card.innerHTML = `
+      <span class="lv-num"></span>
+      <span class="lv-body">
+        <span class="lv-name"></span>
+        <span class="lv-stars"></span>
+        <span class="lv-best"></span>
+        <span class="lv-crit"></span>
+      </span>
+      <span class="${unlocked ? 'go' : 'lv-tag'}"></span>`;
+    card.querySelector('.lv-num').textContent = String(lv.n);
+    card.querySelector('.lv-name').textContent = lv.name;
+    card.querySelector('.lv-stars').innerHTML = starsHtml(stars);
+    card.querySelector('.lv-best').textContent = unlocked
+      ? (best ? `Meilleur score : ${best}` : 'Pas encore terminé')
+      : `Termine « ${levelInfo(lv.requires).name} » pour l'ouvrir`;
+    card.querySelector('.lv-crit').textContent = starLabels(lv.id).map((t, i) => `${['①', '②', '③'][i]} ${t}`).join('  ');
+    card.querySelector(unlocked ? '.go' : '.lv-tag').textContent = unlocked ? 'JOUER' : '🔒';
+    if (unlocked) card.addEventListener('click', () => startGame(h, { level: lv.id, from: 'levels' }));
+    grid.appendChild(card);
+  }
+  for (const t of TEASERS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'level-card';
+    card.disabled = true;
+    card.innerHTML = '<span class="lv-num"></span><span class="lv-body"><span class="lv-name"></span><span class="lv-best">Nouveau monde à venir</span></span><span class="lv-tag">BIENTÔT</span>';
+    card.querySelector('.lv-num').textContent = String(t.n);
+    card.querySelector('.lv-name').textContent = t.name;
+    grid.appendChild(card);
+  }
+
+  el.menu.hidden = true;
+  el.levels.hidden = false;
+  el.levels.scrollTop = 0;
+  if (push) history.pushState({ levels: true }, '');
+}
+
+function closeLevels() {
+  el.levels.hidden = true;
+  el.menu.hidden = false;
+  refreshCardStats();
+}
+
+$('#levels-back').addEventListener('click', () => {
+  if (history.state && history.state.levels) history.back(); // popstate ferme l'écran
+  else closeLevels();
+});
+
+function updateRecord() {
+  el.record.textContent = `★ RECORD: ${highScore}`;
+}
+
+// ------------------------------------------------------------------ défis (code partagé entre amis)
+const defiInput = $('#defi-input');
+function openDefi(prefill = '') {
+  defiInput.value = prefill;
+  $('#defi-error').hidden = true;
+  $('#dlg-defi').hidden = false;
+  defiInput.focus({ preventScroll: true });
+}
+$('#defi-open').addEventListener('click', () => openDefi());
+$('#defi-cancel').addEventListener('click', () => { $('#dlg-defi').hidden = true; });
+defiInput.addEventListener('input', () => { $('#defi-error').hidden = true; });
+function launchDefi() {
+  const d = decodeDefi(defiInput.value);
+  if (!d) {
+    const err = $('#defi-error');
+    err.textContent = 'Code invalide : vérifie que tu l\'as copié en entier.';
+    err.hidden = false;
+    return;
+  }
+  $('#dlg-defi').hidden = true;
+  startGame(heroById(d.heroId), { level: d.level, seed: d.seed, defi: d, from: 'menu' });
+}
+$('#defi-go').addEventListener('click', launchDefi);
+defiInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') launchDefi(); });
+
+// ------------------------------------------------------------------ dimensionnement (responsive)
+const view = { w: MIN_W, h: BASE_H, k: 1 };
+
+function layout() {
+  if (el.game.hidden) return;
+  const cssW = el.stage.clientWidth;
+  const cssH = el.stage.clientHeight;
+  if (!cssW || !cssH) return;
+
+  // Hauteur logique fixe ; largeur logique déduite du ratio d'écran (jamais sous MIN_W).
+  let scale = cssH / BASE_H;
+  let vw = cssW / scale;
+  let vh = BASE_H;
+  if (vw < MIN_W) {
+    scale = cssW / MIN_W;
+    vw = MIN_W;
+    vh = cssH / scale;
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2); // 2x max : fluide même sur écrans 3x
+  const pxW = Math.round(cssW * dpr);
+  const pxH = Math.round(cssH * dpr);
+  if (el.cv.width !== pxW || el.cv.height !== pxH) {
+    el.cv.width = pxW;
+    el.cv.height = pxH;
+  }
+  view.w = vw;
+  view.h = vh;
+  view.k = dpr * scale;
+  if (engine) engine.setViewWidth(vw);
+}
+
+new ResizeObserver(layout).observe(el.stage);
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+
+// ------------------------------------------------------------------ entrées (tactile + clavier)
+const sources = { left: new Set(), right: new Set(), down: new Set(), jump: new Set() };
+
+function setInput(action, key, on) {
+  const set = sources[action];
+  const before = set.size > 0;
+  if (on) set.add(key); else set.delete(key);
+  const after = set.size > 0;
+  if (!engine) return;
+  switch (action) {
+    case 'left': engine.inputLeft = after; break;
+    case 'right': engine.inputRight = after; break;
+    case 'down': engine.inputDown = after; break;
+    case 'jump':
+      engine.inputJump = after;
+      if (!before && after) engine.onJumpPressed();
+      if (before && !after) engine.onJumpReleased();
+      break;
+    default: break;
+  }
+}
+
+function releaseAllInputs() {
+  for (const action of Object.keys(sources)) {
+    for (const key of [...sources[action]]) setInput(action, key, false);
+  }
+  document.querySelectorAll('#controls .pressed').forEach((n) => n.classList.remove('pressed'));
+}
+
+for (const btn of document.querySelectorAll('#controls [data-act]')) {
+  const action = btn.dataset.act;
+  let activeId = null;
+  const down = (e) => {
+    if (activeId !== null) return;
+    e.preventDefault();
+    activeId = e.pointerId;
+    try { btn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    btn.classList.add('pressed');
+    setInput(action, `touch${e.pointerId}`, true);
+    if (navigator.vibrate && action === 'jump') { try { navigator.vibrate(8); } catch { /* ignore */ } }
+  };
+  const up = (e) => {
+    if (e.pointerId !== activeId) return;
+    activeId = null;
+    btn.classList.remove('pressed');
+    setInput(action, `touch${e.pointerId}`, false);
+  };
+  btn.addEventListener('pointerdown', down);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointercancel', up);
+  btn.addEventListener('lostpointercapture', up);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+const KEYMAP = {
+  ArrowLeft: 'left', KeyA: 'left', KeyQ: 'left',
+  ArrowRight: 'right', KeyD: 'right',
+  ArrowDown: 'down', KeyS: 'down',
+  ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'jump', Space: 'jump',
+};
+
+window.addEventListener('keydown', (e) => {
+  if (!running) return;
+  if (e.code === 'Escape') { goMenu(); return; }
+  const action = KEYMAP[e.code];
+  if (!action) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  setInput(action, `key:${e.code}`, true);
+});
+window.addEventListener('keyup', (e) => {
+  const action = KEYMAP[e.code];
+  if (!action) return;
+  setInput(action, `key:${e.code}`, false);
+});
+window.addEventListener('blur', releaseAllInputs);
+
+// iOS : bloque le zoom par pincement
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => { if (running) e.preventDefault(); });
+
+// ------------------------------------------------------------------ HUD
+const hud = { level: '', lives: -1, hearts: -1, score: -1, pigs: -1, trait: '', cls: '' };
+
+function traitStatus() {
+  const p = engine.player;
+  switch (hero.id) {
+    case 'SEB': return ['Gaz actif', ''];
+    case 'SANDY': return p.rageTimer > 0 ? [`Furie (${p.rageTimer.toFixed(1)}s)`, 'rage'] : ['Crise de nerfs', ''];
+    case 'MAX': return ['Savonnette', ''];
+    case 'MATT': return p.isSleeping ? ['Zzz (Dort)', 'sleep'] : ['Grosse flemme', ''];
+    case 'ARTHUR': return ['Super maladroit', ''];
+    case 'CHACHA': return [`Cochons: x${p.orbitingPigs}`, p.orbitingPigs > 0 ? 'pigs' : ''];
+    default: return ['', ''];
+  }
+}
+
+function updateHud() {
+  if (engine.currentLevel !== hud.level) {
+    hud.level = engine.currentLevel;
+    hud.pigs = -1;
+    el.hudLevel.textContent = `NIV. ${engine.levelNumber}`;
+    el.hudLevel.classList.toggle('l2', engine.def.look === 'volcano');
+  }
+  if (engine.lives !== hud.lives) {
+    hud.lives = engine.lives;
+    el.hudLives.textContent = `VIES: ${hud.lives}`;
+  }
+  if (engine.hearts !== hud.hearts) {
+    hud.hearts = engine.hearts;
+    el.hudHearts.forEach((h, i) => h.classList.toggle('full', i < hud.hearts));
+  }
+  if (engine.score !== hud.score) {
+    hud.score = engine.score;
+    el.hudScore.textContent = `SCORE ${pad(Math.max(0, hud.score), 6)}`;
+  }
+  if (engine.coinCount !== hud.pigs) {
+    hud.pigs = engine.coinCount;
+    el.hudPigs.textContent = `${engine.def.icon || '🪙'} x ${pad(hud.pigs, 2)}`;
+  }
+  const [txt, cls] = traitStatus();
+  if (txt !== hud.trait) {
+    hud.trait = txt;
+    el.hudTrait.textContent = txt;
+  }
+  if (cls !== hud.cls) {
+    hud.cls = cls;
+    el.hudTrait.className = `trait ${cls}`.trim();
+  }
+}
+
+function resetHudCache() {
+  Object.assign(hud, { level: '', lives: -1, hearts: -1, score: -1, pigs: -1, trait: '', cls: '' });
+}
+
+// ------------------------------------------------------------------ boucle de jeu
+function frame(now) {
+  if (!running) return;
+  rafId = requestAnimationFrame(frame);
+
+  if (lastTs) engine.update((now - lastTs) / 1000);
+  lastTs = now;
+
+  ctx.setTransform(view.k, 0, 0, view.k, 0, 0);
+  drawWorld(ctx, engine, view.w, view.h);
+
+  updateHud();
+  saveHighScore(engine.score);
+
+  if (engine.status === GameStatus.GAME_OVER && !overShown) showGameOver();
+  else if (engine.status === GameStatus.VICTORY && engine.level.flagPole.flagLowered && !winShown) showVictory();
+}
+
+function onLevelDone(stats) {
+  const r = recordLevel(hero.id, stats);
+  results[stats.level] = { stats, r };
+  progress = loadProgress();
+  // niveau 1 fini : la partie enchaîne sur le 2, on annonce juste le résultat
+  if (stats.level !== LEVELS[LEVELS.length - 1].id) {
+    const n = r.stars.filter(Boolean).length;
+    toast(`Niveau ${levelInfo(stats.level).n} terminé : ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${r.newStars ? ` (+${r.newStars})` : ''}`, { duration: 4000 });
+  }
+}
+
+function defiNote(score) {
+  if (!run.defi) return '';
+  const gap = run.defi.score - score;
+  return gap < 0
+    ? `Défi relevé ! Tu bats le score de ${run.defi.score} de ${-gap} points 🏆`
+    : (gap === 0 ? 'Égalité parfaite avec le score du défi !' : `Défi : il te manque ${gap} points pour battre ${run.defi.score}.`);
+}
+
+function setNote(node, text) {
+  node.textContent = text;
+  node.hidden = !text;
+}
+
+function backLabel() {
+  const label = run.from === 'levels' ? 'NIVEAUX' : 'PERSONNAGES';
+  document.querySelectorAll('.back-label').forEach((n) => { n.textContent = label; });
+}
+
+function showGameOver() {
+  overShown = true;
+  releaseAllInputs();
+  recordScore(hero.id, engine.score);
+  backLabel();
+  $('#over-sub').textContent = `Vies épuisées ! ${hero.displayName} a succombé !`;
+  $('#over-score').textContent = `SCORE: ${engine.score}`;
+  $('#over-pigs').textContent = `PIÈCES: ${engine.coinCount}`;
+  setNote($('#over-note'), defiNote(engine.score));
+  el.over.hidden = false;
+  $('#over-replay').focus({ preventScroll: true });
+}
+
+function showVictory() {
+  winShown = true;
+  releaseAllInputs();
+  backLabel();
+  const res = results[engine.currentLevel];
+  const info = levelInfo(engine.currentLevel);
+  $('#win-sub').textContent = `Niveau ${engine.levelNumber}${info ? ` · ${info.name}` : ''} complété par ${hero.displayName} !`;
+  $('#win-score').textContent = `SCORE FINAL: ${engine.score}`;
+  $('#win-pigs').textContent = `PIÈCES: ${engine.coinCount}`;
+  $('#win-stars').innerHTML = res ? starsHtml(res.r.stars) : '';
+  const bits = [];
+  if (res) {
+    if (res.r.newStars) bits.push(`+${res.r.newStars} étoile${res.r.newStars > 1 ? 's' : ''} gagnée${res.r.newStars > 1 ? 's' : ''}`);
+    if (res.r.record && res.r.prevBest) bits.push('nouveau record sur ce niveau !');
+    bits.push(`Temps : ${formatTime(res.stats.time)}`);
+    const missing = starLabels(engine.currentLevel).filter((_, i) => !res.r.stars[i]);
+    if (missing.length) bits.push(`Étoile à viser : ${missing[0].toLowerCase()}`);
+  }
+  const d = defiNote(engine.score);
+  setNote($('#win-note'), [d, bits.join(' · ')].filter(Boolean).join('\n'));
+  $('#win-note').style.whiteSpace = 'pre-line';
+  el.win.hidden = false;
+  $('#win-replay').focus({ preventScroll: true });
+}
+
+function randomSeed() { return Math.floor(Math.random() * 4294967296); }
+
+function restart() {
+  el.over.hidden = true;
+  el.win.hidden = true;
+  overShown = false;
+  winShown = false;
+  results = {};
+  releaseAllInputs();
+  engine.resetGame(run.defi ? run.defi.seed : randomSeed());
+  resetHudCache();
+}
+
+// ------------------------------------------------------------------ partage (image de score + code de défi)
+let shareState = null;
+async function openShare(win) {
+  const lvInfo = levelInfo(engine.currentLevel);
+  const res = results[engine.currentLevel];
+  const code = encodeDefi({ heroId: hero.id, level: run.level, seed: engine.seed, score: engine.score });
+  const card = drawShareCard({
+    hero, levelName: `Niveau ${engine.levelNumber}${lvInfo ? ` · ${lvInfo.name}` : ''}`,
+    score: engine.score, pigs: engine.coinCount,
+    stars: win && res ? res.r.stars : null,
+    time: win && res ? formatTime(res.stats.time) : null,
+    code, win,
+  });
+  const blob = await canvasToBlob(card);
+  if (!blob) { toast('Impossible de créer l\'image'); return; }
+  if (shareState?.url) URL.revokeObjectURL(shareState.url);
+  const url = URL.createObjectURL(blob);
+  shareState = {
+    blob, url, code,
+    text: `Défi SebForGameTourette ! ${hero.displayName} a fait ${engine.score} points. Bats mon score avec le code : ${code}`,
+  };
+  $('#share-img').src = url;
+  $('#share-dl').href = url;
+  $('#share-code').textContent = code;
+  $('#dlg-share').hidden = false;
+}
+$('#win-share').addEventListener('click', () => openShare(true));
+$('#over-share').addEventListener('click', () => openShare(false));
+$('#share-close').addEventListener('click', () => { $('#dlg-share').hidden = true; });
+$('#share-copy').addEventListener('click', async () => {
+  const ok = await copyText(shareState.text);
+  toast(ok ? 'Texte et code copiés : colle-les dans ta messagerie' : `Copie impossible ici. Code : ${shareState.code}`, { duration: 4500 });
+});
+$('#share-native').addEventListener('click', async () => {
+  const out = await nativeShare(shareState.blob, shareState.text);
+  if (out === 'unsupported') {
+    const ok = await copyText(shareState.text);
+    toast(ok ? 'Partage direct indisponible ici : texte copié, enregistre l\'image à côté.' : 'Partage direct indisponible : copie le code et enregistre l\'image.', { duration: 5000 });
+  }
+});
+
+$('#over-replay').addEventListener('click', restart);
+$('#win-replay').addEventListener('click', restart);
+$('#over-menu').addEventListener('click', () => goMenu());
+$('#win-menu').addEventListener('click', () => goMenu());
+$('#btn-home').addEventListener('click', () => goMenu());
+
+// ------------------------------------------------------------------ navigation
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !acquireWakeLock.lock) {
+      const lock = await navigator.wakeLock.request('screen');
+      acquireWakeLock.lock = lock;
+      lock.addEventListener('release', () => { acquireWakeLock.lock = null; });
+    }
+  } catch { /* refusé ou non supporté : sans conséquence */ }
+}
+function releaseWakeLock() {
+  try { acquireWakeLock.lock?.release(); } catch { /* ignore */ }
+  acquireWakeLock.lock = null;
+}
+
+function startGame(h, opts = {}) {
+  audio.unlock(); // geste utilisateur : autorise l'audio
+  speech.prime();
+  hero = h;
+  run = { level: opts.level || 'prairie', seed: opts.seed ?? null, defi: opts.defi || null, from: opts.from || 'menu' };
+  results = {};
+  engine = new GameEngine(h, audio, () => speech.speakDeathPhrase(), {
+    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone,
+  });
+  overShown = false;
+  winShown = false;
+  el.over.hidden = true;
+  el.win.hidden = true;
+  resetHudCache();
+
+  el.hudLeft.style.setProperty('--hero', h.primary);
+  el.hudHero.textContent = h.displayName.toUpperCase();
+
+  el.menu.hidden = true;
+  el.levels.hidden = true;
+  el.game.hidden = false;
+  layout();
+
+  history.pushState({ game: true }, '');
+  running = true;
+  lastTs = 0;
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(frame);
+  acquireWakeLock();
+}
+
+function exitGame() {
+  if (!running && el.game.hidden) return;
+  running = false;
+  cancelAnimationFrame(rafId);
+  releaseAllInputs();
+  audio.stopBgm();
+  releaseWakeLock();
+  try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+  audio.resumeAfterSpeech();
+  engine = null;
+  el.over.hidden = true;
+  el.win.hidden = true;
+  $('#dlg-share').hidden = true;
+  el.game.hidden = true;
+  if (run.from === 'levels' && hero) {
+    openLevels(hero, { push: false }); // l'historique est déjà sur l'écran des niveaux
+  } else {
+    el.menu.hidden = false;
+    refreshCardStats();
+  }
+  updateRecord();
+}
+
+function goMenu() {
+  if (history.state && history.state.game) history.back(); // déclenche popstate → exitGame
+  else exitGame();
+}
+
+window.addEventListener('popstate', () => {
+  if (running) exitGame();
+  else if (!el.levels.hidden) closeLevels();
+});
+if (history.state && history.state.game) history.replaceState(null, '');
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    lastTs = 0;
+    releaseAllInputs();
+    audio.suspend();
+  } else {
+    audio.resume();
+    lastTs = 0;
+    if (running) acquireWakeLock();
+  }
+});
+
+// ------------------------------------------------------------------ installation PWA
+let deferredPrompt = null;
+const installBtn = $('#install-btn');
+const iosTip = $('#ios-tip');
+const isStandalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches
+  || window.matchMedia('(display-mode: fullscreen)').matches
+  || window.matchMedia('(display-mode: minimal-ui)').matches
+  || navigator.standalone === true;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  if (!isStandalone()) installBtn.hidden = false;
+});
+
+installBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  installBtn.hidden = true;
+  deferredPrompt.prompt();
+  try { await deferredPrompt.userChoice; } catch { /* ignore */ }
+  deferredPrompt = null;
+});
+
+window.addEventListener('appinstalled', () => {
+  installBtn.hidden = true;
+  iosTip.hidden = true;
+  deferredPrompt = null;
+  toast('Application installée ✔ Lance-la depuis ton écran d’accueil.');
+});
+
+(function iosHint() {
+  const ua = navigator.userAgent || '';
+  const isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('sebgame.iosTipDismissed') === '1'; } catch { /* ignore */ }
+  if (isIOS && !isStandalone() && !dismissed) iosTip.hidden = false;
+  $('#ios-tip-close').addEventListener('click', () => {
+    iosTip.hidden = true;
+    try { localStorage.setItem('sebgame.iosTipDismissed', '1'); } catch { /* ignore */ }
+  });
+})();
+
+// ------------------------------------------------------------------ hors-ligne + service worker
+window.addEventListener('offline', () => toast('Hors ligne — le jeu fonctionne quand même 👌'));
+window.addEventListener('online', () => toast('De retour en ligne'));
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', async () => {
+    try {
+      let hadController = !!navigator.serviceWorker.controller;
+      const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
+
+      const offerUpdate = (worker) => toast('Nouvelle version prête', {
+        action: 'Recharger',
+        duration: 0,
+        onAction: () => worker.postMessage({ type: 'SKIP_WAITING' }),
+      });
+      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(nw);
+        });
+      });
+
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) { hadController = true; return; } // 1re installation : pas de rechargement
+        if (reloading) return;
+        reloading = true;
+        location.reload();
+      });
+
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    } catch (err) {
+      console.warn('Service worker indisponible :', err);
+    }
+  });
+}
+
+// ------------------------------------------------------------------ démarrage
+buildMenu();
+syncMuteIcons();
+if (!navigator.onLine) toast('Hors ligne — le jeu fonctionne quand même 👌');
+
+
+// ------------------------------------------------------------------ réglages : musiques de fond
+const musicList = $('#music-list');
+let previewBtn = null;
+function buildMusicRows() {
+  musicList.textContent = '';
+  for (const scene of Object.keys(WORLD_LABELS)) {
+    const row = document.createElement('div');
+    row.className = 'music-row';
+    const label = document.createElement('label');
+    label.textContent = WORLD_LABELS[scene];
+    label.htmlFor = `music-${scene}`;
+    const sel = document.createElement('select');
+    sel.id = `music-${scene}`;
+    const opts = [['auto', 'Auto (au hasard, selon le décor)'], ...(scene === 'boss' ? [] : [['random', '🎲 Aléatoire (tous les morceaux)']]), ...TRACKS.map((t) => [t.id, `${t.name} — ${t.style}`]), ['off', 'Sans musique']];
+    for (const [v, text] of opts) {
+      const o = document.createElement('option'); o.value = v; o.textContent = text; sel.appendChild(o);
+    }
+    sel.value = audio.musicChoice[scene] ?? 'auto';
+    const play = document.createElement('button');
+    play.type = 'button'; play.textContent = '▶'; play.setAttribute('aria-label', `Écouter la musique : ${WORLD_LABELS[scene]}`);
+    const current = () => (sel.value === 'off' ? null : (sel.value === 'auto' || sel.value === 'random') ? audio.trackIdFor(scene) : sel.value);
+    sel.addEventListener('change', () => {
+      audio.setMusicChoice(scene, sel.value);
+      if (previewBtn === play) { audio.unlock(); audio.previewTrack(current()); }
+    });
+    play.addEventListener('click', () => {
+      audio.unlock();
+      if (previewBtn === play) { audio.stopPreview(); play.classList.remove('on'); previewBtn = null; return; }
+      previewBtn?.classList.remove('on');
+      const id = current();
+      if (id && audio.previewTrack(id)) { play.classList.add('on'); previewBtn = play; } else { audio.stopPreview(); previewBtn = null; }
+    });
+    row.append(label, sel, play);
+    musicList.appendChild(row);
+  }
+}
+function closeMusic() {
+  audio.stopPreview();
+  previewBtn = null;
+  $('#dlg-music').hidden = true;
+}
+$('#music-open').addEventListener('click', () => { buildMusicRows(); $('#dlg-music').hidden = false; });
+$('#music-close').addEventListener('click', closeMusic);
+
+$('#voice-test').addEventListener('click', () => {
+  audio.unlock();
+  const msg = speech.test();
+  $('#voice-status').textContent = msg;
+  setTimeout(() => { if (speech.lastStatus && speech.lastStatus !== 'ok') $('#voice-status').textContent = `${msg} — ${speech.lastStatus}`; }, 1800);
+});
