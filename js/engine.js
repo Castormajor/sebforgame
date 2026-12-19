@@ -1,7 +1,7 @@
 // Moteur de jeu (port fidèle de GameEngine.kt).
 import {
-  BlockType, BossPigState, Car, CoinItem, EnemyProjectile, BossProjectile, EnemyType, FallingDebris,
-  FireTrapPhase, FloatingText, Particle, Player, overlaps, containsPoint,
+  BlockType, BossPigState, Car, CoinItem, Enemy, EnemyProjectile, BossProjectile, EnemyType, FallingDebris,
+  FireTrapPhase, FloatingText, Particle, Player, overlaps, containsPoint, PowerUp, Dropping,
 } from './entities.js';
 import { GROUND_Y, TILE_SIZE, LEVEL_DEFS, levelNumber, nextLevelId } from './levels.js';
 
@@ -43,9 +43,12 @@ export class GameEngine {
     this.startLevel = LEVEL_DEFS[opts.startLevel] ? opts.startLevel : 'prairie';
     this.seed = (opts.seed ?? Math.floor(Math.random() * 4294967296)) >>> 0;
     this.onLevelComplete = opts.onLevelComplete || null;
+    this.challenge = !!opts.challenge; // mode Défi : ennemis plus malins, moins de cadeaux
     this.levelTime = 0;
     this.levelStartLives = 5;
     this.levelStartCoins = 0;
+    this.hiddenBlock = null; // brique qui cache l'objet du niveau (tirée au sort à chaque partie)
+    this.hiddenFound = false;
     this.levelTotalPigs = 0;
     this.heroId = hero.id;
     this.audio = audio;
@@ -64,6 +67,9 @@ export class GameEngine {
 
     this.flagRejectionMessage = null;
     this.flagRejectionTimer = 0;
+    this.coinWarned = false;
+    this.lanternLit = false;
+    this.skyFlight = false;
     this.levelAnnouncementMessage = null;
     this.levelAnnouncementTimer = 0;
 
@@ -81,6 +87,15 @@ export class GameEngine {
     this.projectiles = [];
     this.bossProjectiles = [];
     this.fallingDebris = [];
+    this.droppings = [];
+    this.big = false; // pouvoir « Grossir » : encaisse un coup
+    this.starTimer = 0; // pouvoir « Étoile » : invincible
+    this.bootTimer = 0; // pouvoir « Bottes à ressort » : super-saut
+    this.skateTimer = 0; // skateboard (la rue) : vitesse +55 %
+    this.laser = null; // pointeur laser (la maison) : les chats courent après le point rouge
+    this.slowTimer = 0; // fiente d'oiseau : ralenti
+    this.jumpQuota = null; // nombre de sauts d'affilée autorisés (tiré au décollage)
+    this.jumpsUsed = 0;
 
     this.projectileIdCounter = 1;
     this.carIdCounter = 1;
@@ -104,10 +119,42 @@ export class GameEngine {
   /** Numéro affiché du niveau (1, 2, 3…). */
   get levelNumber() { return levelNumber(this.currentLevel); }
 
+  /** Un objet caché dans une brique tirée au sort (jamais un « ? ») : sans lui, le drapeau reste bloqué. */
+  pickHiddenBrick() {
+    this.hiddenFound = false; this.hiddenBlock = null;
+    if (!this.def.hidden) { this.hiddenFound = true; return; }
+    const T = TILE_SIZE;
+    const end = this.level.arena ? this.level.arena.left - 3 * T : this.level.flagPole.x - 8 * T;
+    // accessible d'un saut depuis le sol : pas trop haut, et rien d'autre dessous
+    const reach = (b) => (b.y + b.height) >= GROUND_Y - 190 && b.y + b.height <= GROUND_Y - 78
+      && this.level.blocks.some((o) => o.type === BlockType.GROUND && o.x < b.x + b.width - 4 && o.x + o.width > b.x + 4 && o.y >= GROUND_Y - 2)
+      && !this.level.blocks.some((o) => o !== b && o.type !== BlockType.GROUND && o.x < b.x + b.width + 36 && o.x + o.width > b.x - 36 && o.y > b.y && o.y < GROUND_Y - 2);
+    const cands = this.level.blocks.filter((b) => b.type === BlockType.BRICK && b.id < 900000 && b.x > 8 * T && b.x < end && reach(b));
+    if (!cands.length) { this.hiddenFound = true; return; }
+    this.hiddenBlock = cands[Math.floor(Math.random() * cands.length)];
+  }
+
+  checkHiddenFound() {
+    if (this.hiddenFound || !this.hiddenBlock || this.level.blocks.includes(this.hiddenBlock)) return;
+    const b = this.hiddenBlock; const h = this.def.hidden;
+    this.hiddenFound = true;
+    this.score += 500;
+    this.audio.playWarp?.();
+    this.floatingTexts.push(new FloatingText(b.x - 40, b.y - 34, `${h.icon} ${h.name.toUpperCase()} TROUVÉ !`, '#FFE14D'));
+    for (let i = 0; i < 16; i++) this.particles.push(new Particle(b.x + 20, b.y + 10, (Math.random() - 0.5) * 260, -120 - Math.random() * 220, i % 2 ? '#FFE14D' : '#FFFFFF', 0.8, 5));
+  }
+
   loadLevel(levelId) {
     this.currentLevel = levelId;
     this.def = LEVEL_DEFS[levelId];
     this.level = this.def.generate();
+    if (this.challenge && this.level.arena && this.level.boss) { // boss plus costaud : un coup de plus
+      this.level.boss.health++; this.level.boss.maxHealth++;
+    }
+    if (this.challenge) this.addChallengeEnemies();
+    if (this.challenge) { // moins de cadeaux : un bloc à pouvoir sur trois seulement
+      this.level.blocks.filter((b) => b.power).sort((a, b) => a.x - b.x).forEach((b, i) => { if (i % 3 !== 0) b.power = null; });
+    }
     this.player.reset(80, GROUND_Y - 60);
     this.cameraX = 0;
     this.floatingTexts.length = 0;
@@ -115,15 +162,25 @@ export class GameEngine {
     this.projectiles.length = 0;
     this.bossProjectiles.length = 0;
     this.fallingDebris.length = 0;
+    this.droppings.length = 0;
+    this.level.powerUps = [];
+    this.level.birds ??= [];
+    this.level.balloons ??= [];
+    this.big = false; this.starTimer = 0; this.bootTimer = 0; this.slowTimer = 0; this.skateTimer = 0; this.laser = null; this.jumpQuota = null;
+    this.missionCount = 0; // niveaux à mission : moutons / bougies / vaches
+    this.pickHiddenBrick();
     this.flagRejectionMessage = null;
     this.flagRejectionTimer = 0;
+    this.coinWarned = false;
+    this.lanternLit = false;
+    this.skyFlight = false;
 
     // Les vies et les cœurs sont conservés d'un niveau à l'autre (voir completeLevel / passage de drapeau)
     this.levelStartLives = this.lives;
     this.audio.setScene?.(this.currentLevel);
     if (this.def.announce) {
       this.levelAnnouncementMessage = this.def.announce;
-      this.levelAnnouncementTimer = 3.2;
+      this.levelAnnouncementTimer = this.def.announceTime || 3.2;
     }
     this.levelTime = 0;
     this.levelStartCoins = this.coinCount;
@@ -138,6 +195,9 @@ export class GameEngine {
     this.currentLevel = this.startLevel;
     this.flagRejectionMessage = null;
     this.flagRejectionTimer = 0;
+    this.coinWarned = false;
+    this.lanternLit = false;
+    this.skyFlight = false;
     this.levelAnnouncementMessage = null;
     this.levelAnnouncementTimer = 0;
     this.loadLevel(this.startLevel);
@@ -146,7 +206,7 @@ export class GameEngine {
     this.score = 0;
     this.coinCount = 0;
     this.levelStartCoins = 0;
-    this.levelStartLives = 5;
+    this.levelStartLives = this.lives;
     this.levelTime = 0;
     this.status = GameStatus.PLAYING;
   }
@@ -167,9 +227,21 @@ export class GameEngine {
 
     if (this.def.singleJump && !p.isGrounded) return;
 
+    // Quota aléatoire de sauts d'affilée (3 à 10), tiré à chaque décollage : on croit voler à l'infini, mais non.
+    // Les bottes à ressort lèvent la limite le temps de leur effet.
+    if (this.bootTimer <= 0) {
+      if (p.isGrounded || this.jumpQuota === null) {
+        this.jumpQuota = 3 + Math.floor(Math.random() * 8);
+        this.jumpsUsed = 0;
+      }
+      if (this.jumpsUsed >= this.jumpQuota) return;
+      this.jumpsUsed++;
+    }
+    const bootsBoost = this.bootTimer > 0 ? 1.25 : 1;
+
     if (this.heroId === 'SEB') {
       // Propulsion au gaz : +40 % d'impulsion + prout + fumée + onde de choc
-      p.vy = -820 * 1.4 * (this.def.jumpScale ?? 1);
+      p.vy = -820 * 1.4 * (this.def.jumpScale ?? 1) * bootsBoost;
       this.audio.playFartSound();
 
       for (let i = 0; i < 9; i++) {
@@ -186,14 +258,13 @@ export class GameEngine {
         if (enemy.isAlive
           && Math.abs((enemy.x + enemy.width / 2) - (p.x + p.width / 2)) < 130
           && enemy.y >= p.y - 10 && enemy.y <= p.y + 220) {
-          enemy.stunTimer = 1.0;
           this.particles.push(new Particle(
             enemy.x + enemy.width / 2, enemy.y - 6, rnd() * 40 - 20, -30, '#FFEB3B', 0.6, 5,
           ));
         }
       }
     } else {
-      p.vy = -820 * (this.def.jumpScale ?? 1);
+      p.vy = -820 * (this.def.jumpScale ?? 1) * bootsBoost;
       this.audio.playJump();
     }
 
@@ -213,6 +284,22 @@ export class GameEngine {
     const hero = this.heroId;
     if (this.status === GameStatus.PLAYING && !p.isDead) this.levelTime += safeDt;
 
+    // La lanterne s'allume dès que le compte est bon
+    if (this.def.coinGate && !this.lanternLit && this.coinCount - this.levelStartCoins >= this.def.coinGate) {
+      this.lanternLit = true;
+      this.levelAnnouncementMessage = `★ LA LANTERNE EST PRÊTE : FONCE AU DRAPEAU ! ★`;
+      this.levelAnnouncementTimer = 3.5;
+      this.audio.playVictory && this.audio.playVictory();
+    }
+    // Avertissement : pas assez de pièces à l'approche de l'arène / du drapeau
+    if (this.def.coinGate && !this.coinWarned && this.level.arena && p.x > this.level.arena.left - 900) {
+      const have = this.coinCount - this.levelStartCoins;
+      this.coinWarned = true;
+      if (have < this.def.coinGate) {
+        this.flagRejectionMessage = `Il faut ${this.def.coinGate} ${this.def.coinName || 'pièces'} pour la lanterne (tu en as ${have}) !`;
+        this.flagRejectionTimer = 4.5;
+      }
+    }
     if (this.flagRejectionTimer > 0) {
       this.flagRejectionTimer -= safeDt;
       if (this.flagRejectionTimer <= 0) this.flagRejectionMessage = null;
@@ -226,6 +313,11 @@ export class GameEngine {
     if (p.warpCooldown > 0) p.warpCooldown -= safeDt;
     if (p.rageTimer > 0) p.rageTimer -= safeDt;
     if (this.arthurPipeCooldown > 0) this.arthurPipeCooldown -= safeDt;
+    if (this.starTimer > 0) this.starTimer -= safeDt;
+    if (this.bootTimer > 0) this.bootTimer -= safeDt;
+    if (this.skateTimer > 0) this.skateTimer -= safeDt;
+    if (this.slowTimer > 0) this.slowTimer -= safeDt;
+    if (p.isGrounded) this.jumpQuota = null;
 
     // Niveau 2 : projectiles croisés
     if (this.def.crossFire && this.status === GameStatus.PLAYING && !p.isDead
@@ -325,17 +417,20 @@ export class GameEngine {
     }
 
     // Vitesse : Max +60 %, Matt -20 %
-    const heroMoveSpeed = hero === 'MAX' ? 260 * 1.6 : hero === 'MATT' ? 260 * 0.8 : 260;
+    const heroMoveSpeed = (hero === 'MAX' ? 260 * 1.6 : hero === 'MATT' ? 260 * 0.8 : 260) * (this.skateTimer > 0 ? 1.55 : 1);
 
+    const pcxMud = p.x + p.width / 2;
+    const inMud = p.isGrounded && (this.level.mud || []).some((m) => pcxMud > m.x && pcxMud < m.x + m.width);
+    const slowFactor = (this.slowTimer > 0 || inMud) ? 0.55 : 1;
     let targetVx = 0;
     if (p.isSleeping) {
       targetVx = 0;
     } else if (this.inputLeft && !this.inputRight) {
       p.facingRight = false;
-      targetVx = -heroMoveSpeed;
+      targetVx = -heroMoveSpeed * slowFactor;
     } else if (this.inputRight && !this.inputLeft) {
       p.facingRight = true;
-      targetVx = heroMoveSpeed;
+      targetVx = heroMoveSpeed * slowFactor;
     }
 
     if (targetVx !== 0) {
@@ -382,8 +477,9 @@ export class GameEngine {
       this.triggerLifeLoss(true);
     }
 
-    // Plafond : le héros ne sort jamais de l'écran par le haut (sauts en rafale compris)
-    if (p.y < 0) {
+    // Plafond : le héros ne sort jamais de l'écran par le haut, sauf après un trampoline
+    if (p.isGrounded) this.skyFlight = false;
+    if (p.y < 0 && !this.skyFlight) {
       p.y = 0;
       if (p.vy < 0) p.vy = 0;
     }
@@ -405,6 +501,9 @@ export class GameEngine {
 
     this.checkPigCollisions();
     this.updateEnemies(safeDt);
+    this.updatePowerUps(safeDt);
+    this.updateSky(safeDt);
+    this.updateGadgets(safeDt);
     this.checkProjectileCollisions();
     this.updateBoss(safeDt);
     if (this.level.arena && this.audio.setScene) {
@@ -413,11 +512,156 @@ export class GameEngine {
       this.audio.setScene(fighting ? 'boss' : this.currentLevel);
     }
     this.updateSwitchBox(safeDt);
+    this.updateMission(safeDt);
+    this.updateSkates();
+    this.updateLasers(safeDt);
+    this.checkHiddenFound();
     this.checkFlagPoleCollision();
 
     // Caméra
     const targetCamX = clamp(p.x - this.viewW * 0.41, 0, Math.max(0, this.level.levelWidth - this.viewW));
     this.cameraX += (targetCamX - this.cameraX) * (1 - Math.pow(0.001, safeDt));
+  }
+
+  // ---------------------------------------------------------------- pouvoirs des blocs « ? »
+  updatePowerUps(dt) {
+    const p = this.player;
+    const list = this.level.powerUps;
+    if (!list.length) return;
+    const blocks = this.level.blocks;
+    for (const pu of list) {
+      if (!pu.active) continue;
+      pu.age += dt;
+      pu.vy = Math.min(pu.vy + 1500 * dt, 900);
+      const oldX = pu.x;
+      pu.x += pu.vx * dt;
+      let b = pu.bounds();
+      for (const block of blocks) {
+        if (!block.overlapsRect(b)) continue;
+        if (block.top < pu.y + pu.height - 8) { pu.x = oldX; pu.vx = -pu.vx; break; }
+      }
+      pu.y += pu.vy * dt;
+      b = pu.bounds();
+      for (const block of blocks) {
+        if (!block.overlapsRect(b)) continue;
+        if (pu.vy >= 0 && (pu.y + pu.height - block.top) < 26) { pu.y = block.top - pu.height; pu.vy = 0; }
+      }
+      if (pu.y > GROUND_Y + 200) { pu.active = false; continue; }
+      if (pu.age > 0.4 && !p.isDead && overlaps(p.bounds(), pu.bounds())) {
+        pu.active = false;
+        this.applyPower(pu.kind);
+      }
+    }
+    this.level.powerUps = list.filter((pu) => pu.active);
+  }
+
+  applyPower(kind) {
+    const p = this.player;
+    const say = (t, col) => this.floatingTexts.push(new FloatingText(p.x - 10, p.y - 28, t, col));
+    this.audio.playWarp();
+    this.score += 300;
+    switch (kind) {
+      case 'grow': this.big = true; say('GRAND ! 🍄 +1 coup', '#FF5252'); break;
+      case 'star': this.starTimer = this.challenge ? 5 : 8; say('ÉTOILE ! ⭐ invincible', '#FFD600'); break;
+      case 'boots': this.bootTimer = this.challenge ? 6 : 10; say('BOTTES ! 🥾 super-saut', '#40C4FF'); break;
+      case 'life':
+        if (this.lives < 5) { this.lives++; say('+1 VIE ! ❤️', '#69F0AE'); } else { this.score += 700; say('VIES AU MAX ! +1000', '#69F0AE'); }
+        break;
+      default: break;
+    }
+    for (let i = 0; i < 14; i++) {
+      this.particles.push(new Particle(p.x + p.width / 2, p.y + p.height / 2, rnd() * 260 - 130, rnd() * 260 - 130, '#FFFFFF', 0.6, 6));
+    }
+  }
+
+  // ---------------------------------------------------------------- trampolines
+  updateGadgets(dt) {
+    const p = this.player;
+    for (const sp of this.level.springs || []) {
+      if (sp.squash > 0) sp.squash -= dt;
+      if (p.isDead || sp.cool > 0) { sp.cool = Math.max(0, (sp.cool || 0) - dt); continue; }
+      const foot = p.y + p.height;
+      const overX = p.x + p.width > sp.x + 4 && p.x < sp.x + sp.width - 4;
+      if (overX && foot > sp.y && foot < sp.y + sp.height + 14 && p.vy >= 0) {
+        p.vy = -1400;
+        p.isGrounded = false;
+        this.skyFlight = true;
+        this.jumpQuota = null;
+        sp.squash = 0.25; sp.cool = 0.3;
+        this.audio.playWarp();
+        this.floatingTexts.push(new FloatingText(sp.x - 6, sp.y - 24, 'BOING !', '#FF4081'));
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- ciel : oiseaux, ballons, fientes
+  updateSky(dt) {
+    const p = this.player;
+    const lvl = this.level;
+    const pcx = p.x + p.width / 2;
+    for (const bird of lvl.birds) {
+      if (!bird.alive) continue;
+      // Écrasable d'un saut (compte comme une pièce) ; sur les côtés, il ne fait pas de dégâts
+      if (!p.isDead) {
+        const hit = { left: bird.x - 22, right: bird.x + 24, top: bird.y - 14, bottom: bird.y + 14 };
+        if (overlaps(p.bounds(), hit) && p.vy > 0 && (p.y + p.height) - hit.top < 42) {
+          bird.alive = false;
+          p.vy = -750;
+          this.jumpQuota = null;
+          this.score += 200;
+          this.coinCount++;
+          this.audio.playStomp();
+          this.floatingTexts.push(new FloatingText(bird.x - 10, bird.y - 22, '+200 · +1 pièce', '#FF9800'));
+          for (let i = 0; i < 10; i++) this.particles.push(new Particle(bird.x, bird.y, rnd() * 200 - 100, rnd() * 160 - 80, '#FFFFFF', 0.5, 5));
+          continue;
+        }
+      }
+      bird.x += bird.vx * dt * (this.challenge ? 1.4 : 1);
+      if (bird.x < bird.minX || bird.x > bird.maxX) bird.vx = -bird.vx;
+      bird.phase += dt * 3;
+      bird.y = bird.baseY + Math.sin(bird.phase) * 12;
+      bird.dropTimer -= dt;
+      if (bird.dropTimer <= 0) {
+        if (!p.isDead && Math.abs(bird.x - pcx) < (this.challenge ? 170 : 120) && bird.y < p.y) {
+          this.droppings.push(new Dropping({ x: bird.x + 6, y: bird.y + 14 }));
+          bird.dropTimer = (this.challenge ? 1.8 : 3) + Math.random() * 2;
+        } else bird.dropTimer = 0.25;
+      }
+    }
+    for (const d of this.droppings) {
+      if (!d.active) continue;
+      d.vy += 650 * dt;
+      d.y += d.vy * dt;
+      if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), d.bounds())) {
+        d.active = false;
+        this.slowTimer = 2.2;
+        this.audio.playBump();
+        this.floatingTexts.push(new FloatingText(p.x - 10, p.y - 24, 'BEURK ! 💩', '#A1887F'));
+        for (let i = 0; i < 8; i++) {
+          this.particles.push(new Particle(p.x + p.width / 2, p.y + 6, rnd() * 160 - 80, rnd() * -120, '#F5F0E6', 0.5, 5));
+        }
+      } else if (d.y >= GROUND_Y - 2) {
+        d.active = false;
+        for (let i = 0; i < 4; i++) this.particles.push(new Particle(d.x, GROUND_Y - 4, rnd() * 80 - 40, -rnd() * 80, '#F5F0E6', 0.35, 4));
+      }
+    }
+    if (this.droppings.length > 40 || this.droppings.some((d) => !d.active)) this.droppings = this.droppings.filter((d) => d.active);
+
+    for (const bl of lvl.balloons) {
+      if (!bl.alive) continue;
+      bl.phase += dt * 1.6;
+      bl.y = bl.baseY + Math.sin(bl.phase) * 8;
+      if (!p.isDead && overlaps(p.bounds(), bl.bounds())) {
+        bl.alive = false;
+        this.coinCount++;
+        const kinds = ['grow', 'star', 'boots', 'boots', 'grow', 'star', 'life'];
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        this.applyPower(kind);
+        for (let i = 0; i < 10; i++) {
+          this.particles.push(new Particle(bl.x, bl.y, rnd() * 240 - 120, rnd() * 240 - 120, bl.color, 0.5, 6));
+        }
+      }
+    }
   }
 
   // ---------------------------------------------------------------- pièges
@@ -487,12 +731,15 @@ export class GameEngine {
         z.timer -= dt;
         if (z.timer > 0) continue;
         z.timer = z.interval * (0.8 + this.grnd() * 0.5);
-        const speed = z.speed + this.grnd() * 70;
+        z.count = (z.count ?? 0) + 1;
+        const vac = z.kind === 'vacuum'; // la maison : aspirateur robot
+        const truck = !vac && z.count % 2 === 0; // une voiture, un camion, une voiture…
+        const speed = (z.speed + this.grnd() * (vac ? 30 : 70)) * (truck ? 1.12 : 1);
         const color = CAR_COLORS[Math.floor(this.grnd() * CAR_COLORS.length)];
-        lvl.cars.push(new Car({
-          id: this.carIdCounter++, x: this.cameraX + this.viewW + 70, y: GROUND_Y - 46, vx: -speed, color,
-        }));
-        if (this.grnd() < 0.5) this.audio.playHonk();
+        const car = new Car({ id: this.carIdCounter++, x: this.cameraX + this.viewW + 90, y: 0, vx: -speed, color, kind: vac ? 'vacuum' : truck ? 'truck' : 'car' });
+        car.y = GROUND_Y - car.height;
+        lvl.cars.push(car);
+        if (!vac && (truck || this.grnd() < 0.5)) this.audio.playHonk();
       }
     }
 
@@ -520,7 +767,7 @@ export class GameEngine {
           this.particles.push(new Particle(car.x + rnd() * car.width, car.y + rnd() * car.height, rnd() * 240 - 120, -rnd() * 200, car.color, 0.7, 7));
         }
       } else if (p.invincibilityTimer <= 0) {
-        this.audio.playHonk();
+        if (car.kind !== 'vacuum') this.audio.playHonk();
         this.takeHeartDamage();
         if (p.invincibilityTimer > 0) { p.vy = -380; p.vx = -240; p.isGrounded = false; }
       }
@@ -772,17 +1019,25 @@ export class GameEngine {
         if (block.type === BlockType.BRICK) {
           blocksToRemove.add(block);
           this.score += 50;
+          this.coinCount++; // un cube cassé = une pièce
           this.audio.playBump();
           this.spawnBrickDebris(block.x + block.width / 2, block.y + block.height / 2);
         } else if (block.type === BlockType.MYSTERY_ACTIVE) {
           block.bumpOffset = 12;
           block.bumpVelocity = -120;
           block.type = BlockType.MYSTERY_EMPTY;
-          this.score += 100;
-          this.coinCount++;
-          this.audio.playCoin();
-          this.floatingTexts.push(new FloatingText(block.x + 8, block.y - 20, `+100 ${this.def.icon || '🪙'}`, '#FFD54F'));
-          this.particles.push(new Particle(block.x + block.width / 2, block.y - 10, 0, -400, '#FFD54F', 0.5, 14));
+          if (block.power) {
+            // Surprise : un pouvoir sort du bloc
+            this.level.powerUps.push(new PowerUp({ id: this.projectileIdCounter++, x: block.x + 5, y: block.y - 32, kind: block.power, vx: 80, vy: -320 }));
+            this.audio.playWarp();
+            this.particles.push(new Particle(block.x + block.width / 2, block.y - 10, 0, -300, '#FFFFFF', 0.4, 12));
+          } else {
+            this.score += 100;
+            this.coinCount++;
+            this.audio.playCoin();
+            this.floatingTexts.push(new FloatingText(block.x + 8, block.y - 20, `+100 ${this.def.icon || '🪙'}`, '#FFD54F'));
+            this.particles.push(new Particle(block.x + block.width / 2, block.y - 10, 0, -400, '#FFD54F', 0.5, 14));
+          }
         }
       }
     }
@@ -884,15 +1139,48 @@ export class GameEngine {
       }
 
       // Onde de choc de Seb : l'ennemi reste figé
-      if (enemy.stunTimer > 0) {
-        enemy.stunTimer -= dt;
+      if (enemy.type === EnemyType.RAT && enemy.hidden) {
+        // sous sa plaque d'égout : surgit quand le joueur approche
+        if (Math.abs(enemy.x - p.x) < 430) {
+          enemy.hidden = false;
+          enemy.vy = -420;
+          enemy.vx = (p.x < enemy.x ? -1 : 1) * 190;
+          this.audio.playBump();
+        }
         continue;
       }
+      const stunned = enemy.stunTimer > 0;
+      if (stunned) enemy.stunTimer -= dt;
+      else enemy.animTimer += dt * 8;
 
-      enemy.animTimer += dt * 8;
-
-      switch (enemy.type) {
+      switch (stunned ? 'STUNNED' : enemy.type) {
+        case EnemyType.RAT:
+        case EnemyType.FROG:
         case EnemyType.GROUND_WALKER: {
+          if (enemy.type === EnemyType.FROG) {
+            // Grenouille : attend, puis bondit vers le joueur quand il est à portée
+            const onGround = enemy.vy === 0;
+            if (onGround) {
+              enemy.vx = 0;
+              enemy.shootCooldown -= dt;
+              if (enemy.shootCooldown <= 0 && Math.abs(enemy.x - p.x) < (this.challenge ? 640 : 520)) {
+                enemy.vy = -560;
+                enemy.vx = (p.x < enemy.x ? -1 : 1) * (110 + Math.random() * 60);
+                enemy.shootCooldown = (1.1 + Math.random() * 0.9) * (this.challenge ? 0.6 : 1);
+                if (this.challenge) enemy.vx *= 1.35;
+              }
+            }
+          }
+          if (this.challenge && (enemy.type === EnemyType.GROUND_WALKER || (enemy.type === EnemyType.RAT && !enemy.hidden)) && !stunned) {
+            // plus malins : plus rapides, et ils foncent sur le joueur quand il est à portée
+            const dxp = p.x - enemy.x;
+            if (Math.abs(dxp) < 280 && Math.abs(p.y - enemy.y) < 90 && !p.isDead) enemy.vx = Math.sign(dxp) * (enemy.type === EnemyType.RAT ? 250 : 135);
+            else enemy.vx = Math.sign(enemy.vx || 1) * (enemy.type === EnemyType.RAT ? 190 : 80);
+          }
+          if (this.laser && !stunned && enemy.type === EnemyType.GROUND_WALKER && Math.abs(enemy.x - this.laser.x) < 520) {
+            // les chats foncent sur le point rouge
+            enemy.vx = (Math.abs(enemy.x - this.laser.x) < 14 ? 0 : Math.sign(this.laser.x - enemy.x)) * 270;
+          }
           enemy.x += enemy.vx * dt;
           enemy.vy += 1500 * dt;
           enemy.y += enemy.vy * dt;
@@ -904,7 +1192,7 @@ export class GameEngine {
           for (const b of blocks) {
             if (containsPoint(b.bounds(), probeX, probeY)) { groundAhead = true; break; }
           }
-          if (!groundAhead) enemy.vx = -enemy.vx;
+          if (!groundAhead && enemy.type !== EnemyType.FROG) enemy.vx = -enemy.vx;
 
           // Collisions avec les blocs
           const eBounds = enemy.bounds();
@@ -916,6 +1204,7 @@ export class GameEngine {
               enemy.vy = 0;
               enemy.isGrounded = true;
             }
+            if (bTop >= enemy.y + enemy.height - 8) continue; // le sol sous les pieds n'est pas un mur
             const overlapLeft = (enemy.x + enemy.width) - block.x;
             const overlapRight = (block.x + block.width) - enemy.x;
             if (enemy.vx > 0 && overlapLeft < 14) {
@@ -930,9 +1219,50 @@ export class GameEngine {
         }
 
         case EnemyType.FLYER:
-          enemy.x += enemy.vx * dt;
+          if (enemy.skin === 'ghost') {
+            // fantôme timide : il se fige (et pâlit) quand on le regarde, il approche quand on lui tourne le dos
+            const dxg = enemy.x - p.x;
+            enemy.shy = Math.abs(dxg) < 520 && (p.facingRight ? dxg > 0 : dxg < 0);
+            if (!enemy.shy && Math.abs(dxg) < 700) enemy.x -= Math.sign(dxg) * (this.challenge ? 95 : 62) * dt;
+            enemy.y = enemy.baseY + Math.sin(enemy.animTimer * 0.45) * 30;
+            break;
+          }
+          if (enemy.skin === 'pigeon') {
+            // pigeon : il rôde, puis pique en rase-mottes sur le joueur et remonte
+            enemy.cd = (enemy.cd ?? 1.5) - dt;
+            if (enemy.dive) {
+              const d = enemy.dive; d.t += dt / (this.challenge ? 0.8 : 1.05);
+              const u = Math.min(1, d.t);
+              enemy.x = d.sx + (d.tx - d.sx) * u;
+              enemy.y = d.sy + (GROUND_Y - enemy.height - 6 - d.sy) * Math.sin(Math.PI * u);
+              enemy.dir = Math.sign(d.tx - d.sx) || -1;
+              if (u >= 1) { enemy.dive = null; enemy.cd = this.challenge ? 1.6 : 2.6; enemy.baseY = enemy.y; enemy.vx = Math.abs(enemy.vx) * enemy.dir; }
+              break;
+            }
+            enemy.x += enemy.vx * dt;
+            enemy.y = enemy.baseY + Math.sin(enemy.animTimer * 0.9) * 12;
+            enemy.dir = Math.sign(enemy.vx) || -1;
+            if (enemy.x < 100 || enemy.x > this.level.levelWidth - 200) enemy.vx = -enemy.vx;
+            const dxp = p.x - enemy.x;
+            if (enemy.cd <= 0 && Math.abs(dxp) < 380 && Math.abs(dxp) > 120 && !p.isDead) {
+              enemy.dive = { t: 0, sx: enemy.x, sy: enemy.y, tx: enemy.x + dxp * 1.5 };
+            }
+            break;
+          }
+          enemy.x += enemy.vx * dt * (this.challenge ? 1.5 : 1);
           enemy.y = enemy.baseY + Math.sin(enemy.animTimer * 0.45) * 45;
           if (enemy.x < 100 || enemy.x > this.level.levelWidth - 200) enemy.vx = -enemy.vx;
+          break;
+
+        case EnemyType.PLANE:
+          // Part quand le joueur approche, puis traverse en ligne droite
+          if (!enemy.launched) {
+            if (enemy.x - p.x < 720 && enemy.x - p.x > -200) enemy.launched = true;
+            else break;
+          }
+          enemy.x += enemy.vx * dt;
+          enemy.y = enemy.baseY + Math.sin(enemy.animTimer * 0.35) * 10;
+          if (enemy.x < -80) enemy.isAlive = false;
           break;
 
         case EnemyType.SHOOTER:
@@ -956,12 +1286,13 @@ export class GameEngine {
       // Contact avec le joueur : écrasement ou dégât
       if (overlaps(pBounds, enemy.bounds())) {
         // Sandy en rage : pulvérise tout
-        if (this.heroId === 'SANDY' && p.rageTimer > 0) {
+        if ((this.heroId === 'SANDY' && p.rageTimer > 0) || this.starTimer > 0) {
           enemy.isSquished = true;
           enemy.squishTimer = 0.4;
           this.score += 200;
+          this.coinCount++;
           this.audio.playStomp();
-          this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, 'PULVÉRISÉ ! 💢', '#FF1744'));
+          this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, this.starTimer > 0 ? 'ÉTOILE ! ⭐ +200' : 'PULVÉRISÉ ! 💢', this.starTimer > 0 ? '#FFD600' : '#FF1744'));
           for (let i = 0; i < 8; i++) {
             this.particles.push(new Particle(
               enemy.x + enemy.width / 2, enemy.y + enemy.height / 2, rnd() * 200 - 100, rnd() * 200 - 100, '#FF1744', 0.5, 7,
@@ -979,9 +1310,11 @@ export class GameEngine {
           enemy.isSquished = true;
           enemy.squishTimer = 0.5;
           p.vy = -750;
+          this.jumpQuota = null;
           this.score += 200;
+          this.coinCount++;
           this.audio.playStomp();
-          this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, '+200', '#FF9800'));
+          this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, '+200 · +1 pièce', '#FF9800'));
         } else if (p.invincibilityTimer <= 0 && !p.isDead) {
           this.takeHeartDamage();
         }
@@ -1027,16 +1360,79 @@ export class GameEngine {
     }
   }
 
+  /** Mode Défi : chaque ennemi ordinaire a un « jumeau » posé plus loin, qui patrouille dans l'autre sens. */
+  addChallengeEnemies() {
+    const L = this.level;
+    const limit = (L.arena ? L.arena.left : (L.flag ? L.flag.x : 4000)) - 320;
+    const ground = (x) => L.blocks.some((b) => b.type === 'GROUND' && x >= b.x && x < b.x + b.width && b.y >= 300);
+    let nextId = Math.max(0, ...L.enemies.map((e) => e.id)) + 1000;
+    const added = [];
+    let n = 0;
+    for (const en of [...L.enemies]) {
+      if (![EnemyType.GROUND_WALKER, EnemyType.FROG, EnemyType.FLYER].includes(en.type)) continue;
+      n++;
+      const off = (n % 2 ? 1 : -1) * (150 + (n % 3) * 30);
+      const x = en.x + off;
+      if (x < 520 || x > limit) continue;
+      if (en.type !== EnemyType.FLYER) {
+        if (!ground(x + 4) || !ground(x + en.width - 4)) continue;
+        const box = { left: x, right: x + en.width, top: en.y, bottom: en.y + en.height };
+        if (L.blocks.some((b) => b.type !== 'GROUND' && b.x < box.right && b.x + b.width > box.left && b.y < box.bottom && b.y + b.height > box.top)) continue;
+        if (L.pipes?.some((q) => q.x < box.right + 10 && q.x + (q.width ?? 60) > box.left - 10)) continue;
+      }
+      if ([...L.enemies, ...added].some((o) => Math.abs(o.x - x) < 90)) continue;
+      added.push(new Enemy({ id: nextId++, x, y: en.y, baseY: en.baseY, vx: -en.vx || 60, width: en.width, height: en.height, type: en.type, skin: en.skin, shootCooldown: en.shootCooldown }));
+    }
+    L.enemies.push(...added);
+  }
+
   // ---------------------------------------------------------------- boss
+  /** Mode Défi : le boss saute, avance vers toi et te vise. Le reste de son comportement ne change pas. */
   updateBoss(dt) {
     const boss = this.level.boss;
+    if (!this.challenge || !boss) { this.updateBossCore(dt); return; }
+    if (boss.hopOff) { boss.y -= boss.hopOff; boss.hopOff = 0; } // retire le saut de l'image d'avant
+    this.updateBossCore(dt);
+    const st = boss.state;
+    const p = this.player; const A = this.level.arena;
+    if (st === BossPigState.DEFEATED || st === BossPigState.INTRO || boss.vulnerable || st === BossPigState.STUNNED) { boss.hopT = 0; return; }
+    if (p.x < A.left - 80 || boss.shrinkScale <= 0) return;
+    const bcx = boss.x + boss.width / 2; const pcx = p.x + p.width / 2;
+    const grounded = boss.y + boss.height >= GROUND_Y - 3;
+    // tir visé : une boule d'énergie qui retombe sur toi
+    boss.rageShot = (boss.rageShot ?? 3) - dt;
+    if (boss.rageShot <= 0) {
+      boss.rageShot = 2.4 + Math.random() * 1.2;
+      const sx = bcx; const sy = boss.y + boss.height * 0.4;
+      const dx = pcx - sx; const dy = (p.y + p.height / 2) - sy;
+      const tt = Math.max(0.5, Math.min(1.3, Math.abs(dx) / 330));
+      this.bossShot(sx, sy, dx / tt, (dy - 0.5 * 800 * tt * tt) / tt, 'wave', { radius: 10 });
+    }
+    if (boss.kind === 'pig' || !grounded) return;
+    // il se rapproche, et saute vers toi de temps en temps
+    const dir = Math.sign(pcx - bcx) || 1;
+    if (!boss.hopT) {
+      boss.hopWait = (boss.hopWait ?? 2.2) - dt;
+      boss.x = Math.max(A.left, Math.min(A.right - boss.width, boss.x + dir * 55 * dt));
+      if (boss.hopWait <= 0) { boss.hopT = 0.01; boss.hopWait = 2.6 + Math.random() * 1.4; }
+    } else {
+      boss.hopT += dt;
+      boss.x = Math.max(A.left, Math.min(A.right - boss.width, boss.x + dir * 200 * dt));
+      if (boss.hopT >= 0.75) boss.hopT = 0;
+      else { boss.hopOff = -Math.sin(Math.PI * boss.hopT / 0.75) * 90; boss.y += boss.hopOff; }
+    }
+  }
+
+  updateBossCore(dt) {
+    const boss = this.level.boss;
     if (boss.state === BossPigState.DEFEATED && boss.shrinkScale <= 0) return;
+    if (this.challenge) dt *= 1.45; // mode Défi : le boss agit beaucoup plus vite
     if (boss.kind !== 'pig') { this.updateKindBoss(boss, dt); return; }
 
     const p = this.player;
     const pBounds = p.bounds();
-    const arenaLeft = 85 * TILE_SIZE + 40;
-    const arenaRight = 97 * TILE_SIZE - 20;
+    const arenaLeft = this.level.arena.left;
+    const arenaRight = this.level.arena.right;
 
     if (boss.invulnerabilityTimer > 0) {
       boss.invulnerabilityTimer -= dt;
@@ -1242,7 +1638,8 @@ export class GameEngine {
         boss.vy = -600; boss.vx = boss.x + boss.width / 2 < (this.level.arena.left + this.level.arena.right) / 2 ? 220 : -220;
         boss.afterLand = 'HAIR'; set('LEAP'); break;
       case 'shark': set('SINK'); break;
-      case 'alien': set('VANISH'); break;
+      case 'alien': case 'vampire': set('VANISH'); break;
+      case 'sandman': case 'cowship': set('ASCEND'); break;
       default: break;
     }
   }
@@ -1456,6 +1853,124 @@ export class GameEngine {
         }
         break;
       }
+      // ---- Marchand de sable : sur son nuage, lance du sable, bâille, puis s'endort au sol
+      case 'sandman': {
+        switch (boss.state) {
+          case 'INTRO':
+            boss.y = -100 + Math.min(1, t / 1.2) * 210; face();
+            if (t >= 1.2) go('HOVER');
+            break;
+          case 'HOVER': {
+            const tx = mid - w / 2 + Math.sin(boss.phase * 1.2) * half * 0.55;
+            boss.x += (tx - boss.x) * Math.min(1, dt * 3);
+            boss.y = 110 + Math.sin(t * 3) * 10; face();
+            for (const [k, at] of [[1, 0.7], [2, 1.4], [3, 2.1]]) {
+              if (t > at && boss.fl < k) { boss.fl = k; this.bossShot(cx(), boss.y + 45, clamp((pcx - cx()) * 0.75 + (k - 2) * 50, -250, 250), -150, 'sand', { radius: 11 }); this.audio.playBump(); }
+            }
+            if (t > 3.0) go('YAWN');
+            break;
+          }
+          case 'YAWN':
+            boss.x += Math.sin(t * 30) * 1.2; face();
+            if (Math.random() < 0.35) this.particles.push(new Particle(cx() + (Math.random() * 40 - 20), boss.y + 8, Math.random() * 40 - 20, -50, '#E1BEE7', 0.8, 4));
+            if (t > 0.9) go('SINK');
+            break;
+          case 'SINK':
+            boss.y += 300 * dt;
+            if (boss.y >= GROUND_Y - boss.height) { boss.y = GROUND_Y - boss.height; this.audio.playBump(); go('DOZE'); }
+            break;
+          case 'DOZE':
+            boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.6) go('ASCEND');
+            break;
+          case 'ASCEND':
+            boss.y -= 320 * dt; boss.x += (mid - w / 2 - boss.x) * Math.min(1, dt * 2);
+            if (boss.y <= 110) go('HOVER');
+            break;
+          default: break;
+        }
+        break;
+      }
+      // ---- Vampire : disparaît en nuée de chauves-souris, réapparaît, en lance trois, puis a le tournis
+      case 'vampire': {
+        switch (boss.state) {
+          case 'INTRO': face(); if (t >= 1.2) go('VANISH'); break;
+          case 'VANISH':
+            boss.alpha = Math.max(0, 1 - t / 0.4);
+            if (t >= 0.4) {
+              let nx = mid - w / 2;
+              for (let k = 0; k < 8; k++) {
+                const cand = AL + this.grnd() * (AR - AL - w);
+                if (Math.abs(cand + w / 2 - pcx) > 190) { nx = cand; break; }
+              }
+              boss.x = nx; boss.y = GROUND_Y - boss.height;
+              this.audio.playWarp();
+              go('APPEAR');
+            }
+            break;
+          case 'APPEAR': boss.alpha = Math.min(1, t / 0.4); face(); if (t >= 0.4) go('CAST'); break;
+          case 'CAST':
+            boss.alpha = 1; face();
+            for (const [k, at] of [[1, 0.4], [2, 0.85], [3, 1.3]]) {
+              if (t > at && boss.fl < k) {
+                boss.fl = k;
+                const dirv = boss.isFacingLeft ? -1 : 1;
+                this.bossShot(cx() + dirv * 26, boss.y + 30, dirv * (190 + k * 30), -230 + k * 70, 'minibat', { radius: 10 });
+                this.audio.playBump();
+              }
+            }
+            if (t > 1.9) go('DIZZY');
+            break;
+          case 'DIZZY':
+            boss.alpha = 1; boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.4) go('VANISH');
+            break;
+          default: break;
+        }
+        break;
+      }
+      // ---- Vache-soucoupe : survole, verrouille ta position, rayon tracteur, tombe en panne et se pose
+      case 'cowship': {
+        switch (boss.state) {
+          case 'INTRO':
+            boss.y = -100 + Math.min(1, t / 1.2) * 200; face();
+            if (t >= 1.2) go('FLY');
+            break;
+          case 'FLY': {
+            const tx = mid - w / 2 + Math.sin(boss.phase * 1.4) * half * 0.6;
+            boss.x += (tx - boss.x) * Math.min(1, dt * 4);
+            boss.y = 100 + Math.sin(t * 3) * 10; face();
+            if (t > 2.0) go('AIM');
+            break;
+          }
+          case 'AIM':
+            if (t < 0.5) boss.x += (clamp(pcx - w / 2, AL, AR - w) - boss.x) * Math.min(1, dt * 6);
+            boss.aimX = cx();
+            if (t > 1.1) { this.audio.playFlameWhoosh(); go('BEAM'); }
+            break;
+          case 'BEAM': {
+            boss.aimX = cx();
+            boss.beam = { left: boss.aimX - 34, right: boss.aimX + 34, top: boss.y + boss.height - 6, bottom: GROUND_Y };
+            if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), boss.beam)) this.takeHeartDamage();
+            if (t > 1.1) { boss.beam = null; go('SINK'); }
+            break;
+          }
+          case 'SINK':
+            boss.y += 280 * dt;
+            if (boss.y >= GROUND_Y - boss.height) { boss.y = GROUND_Y - boss.height; this.audio.playBump(); this.spawnStunnedStars(cx(), boss.y - 12); go('LAND'); }
+            break;
+          case 'LAND':
+            boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.6) go('ASCEND');
+            break;
+          case 'ASCEND':
+            boss.y -= 330 * dt; boss.x += (mid - w / 2 - boss.x) * Math.min(1, dt * 2);
+            if (boss.y <= 100) go('FLY');
+            break;
+          default: break;
+        }
+        break;
+      }
       // ---- Dragon de lave : vole en lâchant des boules de feu, pique, atterrit (vagues de flammes)
       case 'dragon': {
         switch (boss.state) {
@@ -1507,7 +2022,7 @@ export class GameEngine {
 
     // Contact : écrasement de la tête (quand vulnérable) ou dégâts
     const hurts = boss.state !== BossPigState.DEFEATED && boss.state !== 'INTRO'
-      && !(boss.kind === 'alien' && boss.alpha < 0.6)
+      && !((boss.kind === 'alien' || boss.kind === 'vampire') && boss.alpha < 0.6)
       && !(boss.kind === 'shark' && boss.curH < 24);
     if (hurts && overlaps(p.bounds(), boss.bounds())) {
       const isHeadStomp = p.vy > 0 && ((p.y + p.height) - boss.y) < 30;
@@ -1580,6 +2095,19 @@ export class GameEngine {
     if (hero === 'MATT' && p.isSleeping) return;
     if (hero === 'SANDY' && p.rageTimer > 0) return;
 
+    if (this.starTimer > 0) return; // étoile : invincible
+    if (this.big) {
+      // Grossir : le héros rétrécit au lieu de perdre un cœur
+      this.big = false;
+      p.invincibilityTimer = 1.5;
+      this.audio.playHurt();
+      this.floatingTexts.push(new FloatingText(p.x, p.y - 20, 'POUF ! 💨', '#FFFFFF'));
+      for (let i = 0; i < 12; i++) {
+        this.particles.push(new Particle(p.x + p.width / 2, p.y + p.height / 2, rnd() * 220 - 110, rnd() * 220 - 110, '#FFFFFF', 0.5, 7));
+      }
+      return;
+    }
+
     // Chacha : un cochon garde du corps se sacrifie
     if (hero === 'CHACHA' && p.orbitingPigs > 0) {
       p.orbitingPigs--;
@@ -1617,6 +2145,7 @@ export class GameEngine {
   triggerLifeLoss(fellInPit) {
     const p = this.player;
     this.lives--;
+    this.big = false; this.starTimer = 0; this.bootTimer = 0; this.slowTimer = 0; this.skateTimer = 0; this.laser = null;
     p.isDead = true;
     p.deathAnimationTimer = 0;
     p.lifeLostPopupTimer = 2.4;
@@ -1640,6 +2169,114 @@ export class GameEngine {
     }
   }
 
+
+  // ---------------------------------------------------------------- missions des mondes 8-9-10 : moutons, bougies, vaches
+  updateMission(dt) {
+    const L = this.level; const ms = this.def.mission; const p = this.player;
+    if (!ms || p.isDead) return;
+    const pcx = p.x + p.width / 2;
+    const win = (x, y, txt, col) => {
+      this.missionCount++;
+      this.score += 100;
+      this.audio.playCoin();
+      this.floatingTexts.push(new FloatingText(x - 20, y - 26, `${txt} ${this.missionCount}/${ms.need}`, col));
+    };
+    for (const s of L.sheep || []) {
+      if (s.hop > 0) s.hop -= dt;
+      if (s.counted) continue;
+      // un mouton compte quand on lui saute par-dessus (au-dessus de la barrière)
+      if (Math.abs(pcx - s.x) < 22 && p.y + p.height < GROUND_Y - TILE_SIZE + 8) {
+        s.counted = true; s.hop = 0.8;
+        win(s.x, GROUND_Y - 70, '+1 MOUTON', '#FFFFFF');
+      }
+    }
+    for (const cd of L.candles || []) {
+      if (cd.lit) continue;
+      if (overlaps(p.bounds(), { left: cd.x - 24, right: cd.x + 24, top: cd.y - 56, bottom: cd.y + 8 })) {
+        cd.lit = true;
+        win(cd.x, cd.y - 30, '+1 BOUGIE', '#FFD54F');
+        for (let i = 0; i < 8; i++) this.particles.push(new Particle(cd.x, cd.y - 22, rnd() * 100 - 50, -rnd() * 120, '#FFD54F', 0.6, 4));
+      }
+    }
+    for (const lt of L.lights || []) {
+      if (lt.done) continue;
+      // chaque feu alterne : 2 s rouge, 2 s vert (décalés d'une seconde d'un feu à l'autre)
+      lt.green = Math.floor((this.levelTime + (lt.id - 1)) / 2) % 2 === 1;
+      lt.cool = Math.max(0, (lt.cool ?? 0) - dt);
+      // on touche la tête du feu en sautant : si il est vert à cet instant, il reste vert
+      if (overlaps(p.bounds(), { left: lt.x - 28, right: lt.x + 28, top: GROUND_Y - 340, bottom: GROUND_Y - 262 })) {
+        if (lt.green) {
+          lt.done = true;
+          win(lt.x, GROUND_Y - 340, '🚦 FEU VERT', '#69F0AE');
+          for (let i = 0; i < 10; i++) this.particles.push(new Particle(lt.x, GROUND_Y - 300, rnd() * 140 - 70, -rnd() * 120, '#69F0AE', 0.6, 4));
+        } else if (lt.cool <= 0) {
+          lt.cool = 1.2;
+          this.floatingTexts.push(new FloatingText(lt.x - 24, GROUND_Y - 350, 'ROUGE ! ATTENDS LE VERT', '#FF5252'));
+        }
+      }
+    }
+    for (const yn of L.yarns || []) {
+      if (yn.got) continue;
+      if (yn.boss) { // la dernière pelote : le chat boss joue avec, elle roule et rebondit
+        yn.x = yn.cx + Math.sin(this.levelTime * 1.5) * 120;
+        yn.y = GROUND_Y - 22 - Math.abs(Math.sin(this.levelTime * 2.6)) * 80;
+        if (!yn.seen && Math.abs(pcx - yn.cx) < 620) { yn.seen = true; this.floatingTexts.push(new FloatingText(yn.cx - 120, GROUND_Y - 150, 'LE CHAT JOUE AVEC LA DERNIÈRE PELOTE !', '#FFE14D')); }
+      }
+      if (overlaps(p.bounds(), { left: yn.x - 26, right: yn.x + 26, top: yn.y - 26, bottom: yn.y + 26 })) {
+        yn.got = true;
+        win(yn.x, yn.y - 10, '🧶 PELOTE', '#FF80AB');
+        for (let i = 0; i < 10; i++) this.particles.push(new Particle(yn.x, yn.y, rnd() * 160 - 80, -rnd() * 140, yn.color, 0.7, 5));
+      }
+    }
+    for (const cw of L.cows || []) {
+      if (cw.freed) {
+        // la vache libérée retombe, puis s'éloigne en trottinant
+        cw.vy = (cw.vy ?? 0) + 900 * dt;
+        cw.y = Math.min(GROUND_Y - 22, cw.y + cw.vy * dt);
+        if (cw.y >= GROUND_Y - 22) cw.x += 60 * dt;
+        continue;
+      }
+      if (overlaps(p.bounds(), { left: cw.x - 34, right: cw.x + 34, top: cw.y - 26, bottom: cw.y + 26 })) {
+        cw.freed = true; cw.vy = -200;
+        win(cw.x, cw.y - 20, '+1 VACHE', '#69F0AE');
+        for (let i = 0; i < 10; i++) this.particles.push(new Particle(cw.x, cw.y, rnd() * 160 - 80, -rnd() * 140, '#FF80AB', 0.7, 5));
+      }
+    }
+  }
+
+  /** Skateboards de la rue : on les ramasse, on file 7 secondes. */
+  // pointeur laser (la maison) : le point rouge file devant le héros, les chats lui courent après
+  updateLasers(dt) {
+    const p = this.player;
+    for (const lz of this.level.lasers || []) {
+      if (lz.taken || p.isDead) continue;
+      if (overlaps(p.bounds(), { left: lz.x - 30, right: lz.x + 30, top: GROUND_Y - 70, bottom: GROUND_Y + 4 })) {
+        lz.taken = true;
+        this.laser = { x: p.x + 260, t: this.challenge ? 4.5 : 6.5 };
+        this.audio.playCoin();
+        this.floatingTexts.push(new FloatingText(lz.x - 30, GROUND_Y - 80, 'POINTEUR LASER ! 🔴 les chats courent', '#FF5252'));
+      }
+    }
+    if (this.laser) {
+      this.laser.x += 230 * dt;
+      this.laser.t -= dt;
+      if (this.laser.t <= 0) this.laser = null;
+    }
+  }
+
+  updateSkates() {
+    const p = this.player;
+    for (const sk of this.level.skates || []) {
+      if (sk.taken || p.isDead) continue;
+      if (overlaps(p.bounds(), { left: sk.x - 30, right: sk.x + 30, top: GROUND_Y - 70, bottom: GROUND_Y + 4 })) {
+        sk.taken = true;
+        this.skateTimer = this.challenge ? 5 : 7;
+        this.audio.playCoin();
+        this.floatingTexts.push(new FloatingText(sk.x - 30, GROUND_Y - 80, 'SKATEBOARD ! 🛹 vitesse +', '#40C4FF'));
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- armoire électrique (niveau de nuit)
   updateSwitchBox(dt) {
     const box = this.level.switchBox;
@@ -1652,7 +2289,7 @@ export class GameEngine {
       this.level.lightsOn = true;
       this.score += 500;
       this.audio.playWarp();
-      this.floatingTexts.push(new FloatingText(box.x - 40, box.y - 14, 'ÉCLAIRAGE RÉTABLI ! +500', '#FFE14D'));
+      this.floatingTexts.push(new FloatingText(box.x - 40, box.y - 14, this.level.rave ? 'LA SONO EST LANCÉE ! +500' : 'ÉCLAIRAGE RÉTABLI ! +500', '#FFE14D'));
       for (let i = 0; i < 14; i++) {
         this.particles.push(new Particle(
           box.x + box.width / 2, box.y + box.height * 0.4, rnd() * 260 - 130, rnd() * -220 - 40, '#FFE14D', 0.6, 4,
@@ -1682,11 +2319,21 @@ export class GameEngine {
 
     const rule = this.def.flagRule;
     let rejection = null;
-    if (rule === 'lives' && (this.lives > 4 || this.hearts !== 1)) {
+    const gate = this.def.coinGate;
+    const have = this.coinCount - this.levelStartCoins;
+    if (gate && have < gate) {
+      rejection = `La lanterne est éteinte : il te faut ${gate} ${this.def.coinName || 'pièces'} ! (${have}/${gate})`;
+    } else if (rule === 'lives' && (this.lives > 4 || this.hearts !== 1)) {
       // Prairie : avoir déjà perdu au moins une vie (4 vies ou moins) ET n'avoir plus qu'1 cœur
       rejection = 'Victoire impossible : trouve la bonne façon';
     } else if (rule === 'switch' && !(this.level.switchBox && this.level.switchBox.activated)) {
-      rejection = 'Trop sombre : enclenche l\'armoire électrique (↓)';
+      rejection = this.level.rave ? 'Pas de musique, pas de fête : retrouve la sono cachée (↓)' : 'Trop sombre : enclenche l\'armoire électrique (↓)';
+    }
+    const ms = this.def.mission;
+    if (!rejection && ms && this.missionCount < ms.need) rejection = ms.rejectFn ? ms.rejectFn(ms.need - this.missionCount) : `${ms.reject} (${this.missionCount}/${ms.need})`;
+    if (!this.hiddenFound && this.def.hidden) {
+      const hid = `${this.def.hidden.icon} ${this.def.hidden.name}`;
+      rejection = rejection ? `${rejection}  +  objet caché : ${hid}` : `Il te manque l'objet caché : ${hid} (casse des briques !)`;
     }
     const bossAlive = this.level.arena && this.level.boss && this.level.boss.state !== BossPigState.DEFEATED;
     if (!rejection && bossAlive) rejection = 'Bats d\'abord le boss !';

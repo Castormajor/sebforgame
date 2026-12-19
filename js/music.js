@@ -17,7 +17,7 @@ const SCALES = {
 export const TRACKS = [
   { id: 'prairie-arcade', name: 'Prairie arcade', style: 'Chiptune joyeux', world: 'prairie', bpm: 136, root: 60, mode: 'major', prog: [0, 5, 7, 0], lead: 'pulse25', bass: 'octave', drums: 'rock', arp: 0, seed: 11 },
   { id: 'trot-ferme', name: 'Trot de la ferme', style: 'Polka de campagne', world: 'prairie', bpm: 150, root: 62, mode: 'mixo', prog: [0, 7, 0, 7], lead: 'tri', bass: 'oompah', drums: 'polka', arp: 0, seed: 23 },
-  { id: 'neon-nuit', name: 'Néon de nuit', style: 'Synthwave', world: 'nuit', bpm: 108, root: 57, mode: 'minor', prog: [0, 8, 3, 10], lead: 'saw', bass: 'drive', drums: 'four', arp: 1, seed: 31 },
+  { id: 'neon-nuit', name: 'Néon de nuit', style: 'Rave synthwave', world: 'nuit', bpm: 126, root: 57, mode: 'minor', prog: [0, 8, 3, 10], lead: 'saw', bass: 'drive', drums: 'four', arp: 1, seed: 31 },
   { id: 'comte-funk', name: 'Le comte est funky', style: 'Funk sombre', world: 'nuit', bpm: 100, root: 52, mode: 'dorian', prog: [0, 0, 5, 7], lead: 'pulse50', bass: 'funk', drums: 'funk', arp: 0, seed: 37 },
   { id: 'bitume-funk', name: 'Bitume funk', style: 'Funk de rue', world: 'rue', bpm: 112, root: 55, mode: 'mixo', prog: [0, 5, 0, 7], lead: 'pulse25', bass: 'funk', drums: 'funk', arp: 0, seed: 41 },
   { id: 'klaxon-swing', name: 'Klaxon swing', style: 'Jazz-swing', world: 'rue', bpm: 128, root: 58, mode: 'bluesy', prog: [0, 5, 0, 7], lead: 'tri', bass: 'walk', drums: 'swing', arp: 0, seed: 43, swing: 0.28 },
@@ -29,11 +29,14 @@ export const TRACKS = [
   { id: 'cyclope-disco', name: 'Cyclope disco', style: 'Disco spatial', world: 'espace', bpm: 122, root: 57, mode: 'dorian', prog: [0, 5, 7, 3], lead: 'saw', bass: 'octave', drums: 'four', arp: 1, seed: 73 },
   { id: 'forge-infernale', name: 'Forge infernale', style: 'Metal 8 bits', world: 'volcan', bpm: 144, root: 52, mode: 'phryg', prog: [0, 1, 0, 6], lead: 'pulse25', bass: 'drive', drums: 'rock', arp: 0, seed: 79 },
   { id: 'lave-rapide', name: 'Lave en fusion', style: 'Chiptune rapide', world: 'volcan', bpm: 164, root: 50, mode: 'minor', prog: [0, 8, 5, 7], lead: 'pulse50', bass: 'octave', drums: 'four', arp: 1, seed: 83 },
+  { id: 'berceuse-nuage', name: 'Berceuse de nuage', style: 'Boîte à musique', world: 'reves', bpm: 76, root: 60, mode: 'major', prog: [0, 9, 5, 7], lead: 'sine', bass: 'sustain', drums: 'none', arp: 1, seed: 97 },
+  { id: 'valse-macabre', name: 'Valse du cimetière', style: 'Valse fantôme', world: 'cimetiere', bpm: 132, root: 57, mode: 'phryg', prog: [0, 0, 5, 7], lead: 'pulse25', bass: 'oompah', drums: 'polka', arp: 0, seed: 101 },
+  { id: 'ferme-ovni', name: 'La ferme décolle', style: 'Country spatial', world: 'vaches', bpm: 118, root: 55, mode: 'mixo', prog: [0, 5, 0, 7], lead: 'saw', bass: 'octave', drums: 'rock', arp: 1, seed: 103 },
   { id: 'combat-boss', name: 'Combat de boss', style: 'Urgence', world: 'boss', bpm: 168, root: 49, mode: 'phryg', prog: [0, 0, 1, 6], lead: 'saw', bass: 'drive', drums: 'rock', arp: 1, seed: 89 },
 ];
 
 export const WORLD_LABELS = {
-  prairie: 'Prairie', nuit: 'Nuit', rue: 'Rue', maison: 'Maison', plage: 'Plage', espace: 'Espace', volcan: 'Volcan', boss: 'Boss',
+  prairie: 'Prairie', nuit: 'Nuit', rue: 'Rue', maison: 'Maison', plage: 'Plage', espace: 'Espace', volcan: 'Volcan', reves: 'Rêves', cimetiere: 'Cimetière', vaches: 'Vaches', boss: 'Boss',
 };
 
 export function defaultTrackFor(world) {

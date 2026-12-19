@@ -11,6 +11,7 @@ export class SpeechHelper {
     this.primed = false;
     this.lastStatus = '';
     this.tts = null;
+    this.kidMode = true; // mode enfant : pas de voix, voir main.js
     // Dans l'aperçu d'artefact, la synthèse du navigateur est bloquée : on passe par la voix proposée par la page d'accueil de l'artefact
     try { window.claude?.use?.('tts')?.then((t) => { this.tts = t; }).catch(() => {}); } catch { /* ignore */ }
     if (this.supported) {
@@ -43,6 +44,7 @@ export class SpeechHelper {
 
   /** Les 5 mots, dits d'une traite à chaque vie perdue ; la musique est écrasée tant que la voix parle. */
   speakDeathPhrase(text = SWEAR_WORDS.join('. ') + '.') {
+    if (this.kidMode) return; // mode enfant : on ne dit pas les mots
     const my = ++this.token;
     let finished = false;
     let started = false;
@@ -111,6 +113,7 @@ export class SpeechHelper {
 
   /** Bouton « Tester la voix » (réglages) : renvoie un court message d'état. */
   test() {
+    if (this.kidMode) return 'Mode enfant activé : la voix est coupée. Touchez l\'icône bébé pour la rendre.';
     if (this.tts) { this.speakDeathPhrase('Test. Un, deux, trois.'); return 'Voix de l\'aperçu (Claude)'; }
     if (!this.supported) return 'Synthèse vocale indisponible dans ce navigateur.';
     this._pickVoice();

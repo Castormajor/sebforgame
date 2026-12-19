@@ -1,6 +1,6 @@
 // Générateur de niveaux (équivalent de LevelGenerator.kt).
 import {
-  Block, BlockType, BossPig, BossPigState, CoinItem, Enemy, EnemyType, FireTrap, FlagPole, Pipe, SandShark, StreetPole, SwitchBox,
+  Balloon, Bird, Block, Spring, BlockType, BossPig, BossPigState, CoinItem, Enemy, EnemyType, FireTrap, FlagPole, Pipe, SandShark, StreetPole, SwitchBox,
 } from './entities.js';
 
 export const TILE_SIZE = 40;
@@ -13,6 +13,14 @@ export const BgType = Object.freeze({
   HILL_LARGE: 'HILL_LARGE',
   BUSH_SMALL: 'BUSH_SMALL',
   BUSH_LARGE: 'BUSH_LARGE',
+  TOMB: 'TOMB',
+  DEADTREE: 'DEADTREE',
+  BARN: 'BARN',
+  HAYSTACK: 'HAYSTACK',
+  PILLOWHILL: 'PILLOWHILL',
+  NEON_SIGN: 'NEON_SIGN',
+  CRANE: 'CRANE',
+  WORKSIGN: 'WORKSIGN',
   BUILDING_A: 'BUILDING_A',
   BUILDING_B: 'BUILDING_B',
   BUILDING_C: 'BUILDING_C',
@@ -46,7 +54,8 @@ function addArena(blocks, startTile, endTile, idBase) {
 
 export function makeBoss(kind, arena) {
   const mid = (arena.left + arena.right) / 2;
-  const base = { kind, health: 3, maxHealth: 3, state: BossPigState.INTRO };
+  const hp = { sandman: 4, vampire: 4, cowship: 5 }[kind] ?? 3; // les derniers mondes : boss plus costauds
+  const base = { kind, health: hp, maxHealth: hp, state: BossPigState.INTRO };
   switch (kind) {
     case 'bat': return new BossPig({ ...base, x: mid - 48, y: -100, width: 96, height: 56 });
     case 'lamp': return new BossPig({ ...base, x: arena.right - 120, y: GROUND_Y - 170, width: 84, height: 170 });
@@ -54,6 +63,9 @@ export function makeBoss(kind, arena) {
     case 'shark': return new BossPig({ ...base, x: mid - 48, y: GROUND_Y, width: 96, height: 140 });
     case 'alien': return new BossPig({ ...base, x: mid - 52, y: GROUND_Y - 100, width: 104, height: 100 });
     case 'dragon': return new BossPig({ ...base, x: mid - 75, y: -130, width: 150, height: 88 });
+    case 'sandman': return new BossPig({ ...base, x: mid - 55, y: -100, width: 110, height: 76 });
+    case 'vampire': return new BossPig({ ...base, x: arena.right - 120, y: GROUND_Y - 104, width: 66, height: 104 });
+    case 'cowship': return new BossPig({ ...base, x: mid - 70, y: -100, width: 140, height: 70 });
     default: return new BossPig({ x: 92 * TILE_SIZE, y: GROUND_Y - 66, health: 3, maxHealth: 3 });
   }
 }
@@ -74,17 +86,14 @@ export function generateWorld1_1() {
   const levelLengthTiles = 125;
   const levelWidth = levelLengthTiles * TILE_SIZE;
 
-  // 1. Sol continu sans trou
+  // 1. Sol avec des trous (tuiles, bornes incluses) : ils remplacent les anciens geysers de feu
+  const holeTiles = []; // plus de trous : trampolines, boue et rochers à la place (plus bas)
+  const isHole = (tx) => holeTiles.some(([lo, hi]) => tx >= lo && tx <= hi);
   for (let tx = 0; tx < levelLengthTiles; tx++) {
+    if (isHole(tx)) continue;
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND }));
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y + TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE * 3, type: BlockType.GROUND }));
   }
-
-  // 2. Pièges à feu (geysers de lave) à cycles décalés
-  fireTraps.push(new FireTrap({ id: 1, x: 22 * TILE_SIZE, y: GROUND_Y, width: 2 * TILE_SIZE, geyserHeight: 115, cycleOffset: 0 }));
-  fireTraps.push(new FireTrap({ id: 2, x: 48 * TILE_SIZE, y: GROUND_Y, width: 2.5 * TILE_SIZE, geyserHeight: 125, cycleOffset: 1.4 }));
-  fireTraps.push(new FireTrap({ id: 3, x: 68 * TILE_SIZE, y: GROUND_Y, width: 2 * TILE_SIZE, geyserHeight: 115, cycleOffset: 2.8 }));
-  fireTraps.push(new FireTrap({ id: 4, x: 80 * TILE_SIZE, y: GROUND_Y, width: 2 * TILE_SIZE, geyserHeight: 120, cycleOffset: 0.7 }));
 
   const addPipe = (tileX, heightInTiles) => {
     const pipeX = tileX * TILE_SIZE;
@@ -103,8 +112,8 @@ export function generateWorld1_1() {
   addPipe(60, 2);
   addPipe(76, 3);
 
-  const addMystery = (tileX, tileYFromGround) => {
-    blocks.push(new Block({ id: blockId++, x: tileX * TILE_SIZE, y: GROUND_Y - tileYFromGround * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1 }));
+  const addMystery = (tileX, tileYFromGround, power = null) => {
+    blocks.push(new Block({ id: blockId++, x: tileX * TILE_SIZE, y: GROUND_Y - tileYFromGround * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1, power }));
   };
   const addBrick = (tileX, tileYFromGround) => {
     blocks.push(new Block({ id: blockId++, x: tileX * TILE_SIZE, y: GROUND_Y - tileYFromGround * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.BRICK, coinsRemaining: 0 }));
@@ -112,7 +121,7 @@ export function generateWorld1_1() {
   const addPig = (x, y) => coins.push(new CoinItem({ id: coinId++, x, y }));
 
   // Set 1 (intro)
-  addMystery(7, 3);
+  addMystery(7, 3, 'grow');
   addBrick(8, 3);
   addMystery(9, 3);
   addBrick(10, 3);
@@ -123,22 +132,22 @@ export function generateWorld1_1() {
   addMystery(18, 3);
   addBrick(19, 3);
   addMystery(20, 3);
-  addMystery(19, 6);
+  addMystery(19, 6, 'boots');
 
-  // Plateforme au-dessus du piège 1
+  // Plateforme au-dessus du premier trou
   addBrick(23, 2);
   addPig(23 * TILE_SIZE + 6, GROUND_Y - 4 * TILE_SIZE);
 
   // Set 3 (milieu de niveau)
   for (let tx = 32; tx <= 36; tx++) {
-    if (tx === 34) addMystery(tx, 3);
+    if (tx === 34) addMystery(tx, 3, 'star');
     else addBrick(tx, 3);
   }
   for (let tx = 33; tx <= 35; tx++) addPig(tx * TILE_SIZE + 6, GROUND_Y - 4.5 * TILE_SIZE);
 
-  // Set 4 (au-dessus du piège 2)
+  // Set 4 (au-dessus du deuxième trou)
   addBrick(49, 3);
-  addMystery(50, 3);
+  addMystery(50, 3, 'life');
   addPig(49.5 * TILE_SIZE, GROUND_Y - 4.5 * TILE_SIZE);
 
   // Set 5 (canopée)
@@ -147,16 +156,13 @@ export function generateWorld1_1() {
     if (tx % 2 === 0) addPig(tx * TILE_SIZE + 6, GROUND_Y - 5.5 * TILE_SIZE);
   }
 
-  // Au-dessus du piège 3
+  // Au-dessus du troisième trou
   addBrick(68, 3);
   addPig(68 * TILE_SIZE + 6, GROUND_Y - 4.5 * TILE_SIZE);
 
   // 3. Arène du boss (tuiles 85 à 97)
   for (let h = 1; h <= 2; h++) {
     blocks.push(new Block({ id: blockId++, x: 85 * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.CASTLE_WALL }));
-  }
-  for (let h = 1; h <= 4; h++) {
-    blocks.push(new Block({ id: blockId++, x: 97 * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.ARENA_BARRIER }));
   }
 
   const boss = new BossPig({ x: 92 * TILE_SIZE, y: GROUND_Y - 66, health: 3, maxHealth: 3 });
@@ -179,10 +185,36 @@ export function generateWorld1_1() {
     const id = enemyId++;
     enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 110, baseY: GROUND_Y - 110, vx: -45, type: EnemyType.FLYER }));
   }
-  for (const tile of [15, 42, 61]) {
+  for (const tile of [19, 33, 54, 72]) { // grenouilles sauteuses (remplacent les canons) : loin des tuyaux
     const id = enemyId++;
-    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: 0, type: EnemyType.SHOOTER, shootCooldown: 1.5 + (enemyId % 3) * 0.5 }));
+    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 34, vx: 0, type: EnemyType.FROG, height: 34, shootCooldown: 0.6 + (enemyId % 3) * 0.5 }));
   }
+
+  // À la place des anciens trous : trampolines, flaques de boue, rochers à enjamber
+  const springs = [25, 57].map((t, i) => new Spring({ id: i + 1, x: t * TILE_SIZE, y: GROUND_Y - 22 }));
+  const mud = [{ x: 48 * TILE_SIZE, width: 3 * TILE_SIZE }, { x: 36 * TILE_SIZE, width: 2 * TILE_SIZE }];
+  // Averses : zones de pluie légère avec des flaques bleues qui ralentissent un peu (copiées avec le niveau doublé)
+  const rainZones = [{ x: 30 * TILE_SIZE, width: 15 * TILE_SIZE }, { x: 62 * TILE_SIZE, width: 20 * TILE_SIZE }];
+  for (const t of [31, 43, 64, 72]) mud.push({ x: t * TILE_SIZE, width: 60, kind: 'puddle' });
+  for (const t of [46, 68, 81]) {
+    blocks.push(new Block({ id: blockId++, x: t * TILE_SIZE, y: GROUND_Y - TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.ROCK }));
+  }
+
+  // Avions en papier : partent quand le joueur approche, traversent à hauteur de tête (écrasables)
+  for (const tile of [30, 58, 78]) {
+    const id = enemyId++;
+    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 88, baseY: GROUND_Y - 88, vx: -200, type: EnemyType.PLANE, height: 28 }));
+  }
+  // Oiseaux : patrouillent haut dans le ciel et lâchent des fientes qui ralentissent
+  const birds = [[24, 300], [47, 340], [66, 320], [90, 260]].map(([tile, range], i) => new Bird({
+    id: i + 1, x: tile * TILE_SIZE, y: GROUND_Y - 140 - (i % 2) * 16, vx: i % 2 ? 80 : -80,
+    minX: tile * TILE_SIZE - range, maxX: tile * TILE_SIZE + range, dropTimer: 1.5 + i * 0.7,
+  }));
+  // Ballons à ramasser
+  const balloonColors = ['#FF5252', '#40C4FF', '#FFD600', '#69F0AE', '#E040FB'];
+  const balloons = [].map((tile, i) => new Balloon({
+    id: i + 1, x: tile * TILE_SIZE + 20, y: GROUND_Y - 130 - (i % 3) * 22, color: balloonColors[i % balloonColors.length],
+  }));
 
   const flagPole = new FlagPole(110 * TILE_SIZE, GROUND_Y - 8 * TILE_SIZE, GROUND_Y);
 
@@ -207,6 +239,7 @@ export function generateWorld1_1() {
 
   return {
     levelWidth, groundY: GROUND_Y, blocks, pipes, coins, enemies, fireTraps, boss, flagPole,
+    springs, mud, rainZones, birds, balloons, holes: holeTiles.map(([lo, hi]) => [lo * TILE_SIZE, (hi + 1) * TILE_SIZE]),
     backgroundElements: bgElements, castleX, levelNumber: 1,
     arena: { left: 85 * TILE_SIZE + 40, right: 97 * TILE_SIZE - 20 },
   };
@@ -340,25 +373,107 @@ export function generateWorld1_2() {
 }
 
 /**
- * Niveau « La Prairie de nuit » : même parcours que le niveau 1, mais dans le noir.
- * Des candélabres éclairent des zones, entre deux il fait sombre ; des ennemis en plus rôdent dans l'ombre.
- * Contrainte finale : enclencher l'armoire électrique avant que le drapeau ne soit atteignable.
+ * Niveau « La Rave de la forêt » : une clairière dans le noir où les bêtes font la fête.
+ * Hérissons qui dansent, lapins sauteurs, hiboux à lunettes qui lâchent des confettis, enceintes qui rebondissent.
+ * Pour atteindre le drapeau, il faut lancer la sono (la table de mixage, ↓ à son contact). Boss : le DJ chauve-souris.
  */
-export function generateWorldNight() {
-  const lvl = generateWorld1_1();
-  lvl.levelNumber = 'nuit';
-  lvl.boss = makeBoss('bat', lvl.arena);
+export function generateWorldRave() {
+  const blocks = []; const coins = []; const enemies = [];
+  let blockId = 1; let coinId = 1; let enemyId = 1;
+  const levelLengthTiles = 125;
+  const levelWidth = levelLengthTiles * TILE_SIZE;
 
-  let id = Math.max(...lvl.enemies.map((e) => e.id)) + 1;
-  for (const tile of [29, 48, 69, 80]) {
-    lvl.enemies.push(new Enemy({ id: id++, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: tile % 2 === 0 ? -70 : 70, type: EnemyType.GROUND_WALKER }));
+  for (let tx = 0; tx < levelLengthTiles; tx++) {
+    blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND }));
+    blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y + TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE * 3, type: BlockType.GROUND }));
   }
-  lvl.enemies.push(new Enemy({ id: id++, x: 58 * TILE_SIZE, y: GROUND_Y - 110, baseY: GROUND_Y - 110, vx: -45, type: EnemyType.FLYER }));
+  const addMystery = (tx, ty, power = null) => blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y - ty * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1, power }));
+  const addBrick = (tx, ty) => blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y - ty * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.BRICK, coinsRemaining: 0 }));
+  const addCoin = (x, y) => coins.push(new CoinItem({ id: coinId++, x, y }));
+  const coinRow = (tx0, tx1, ty) => { for (let tx = tx0; tx <= tx1; tx++) addCoin(tx * TILE_SIZE + 6, GROUND_Y - ty * TILE_SIZE); };
 
-  lvl.lamps = [4, 16, 28, 40, 52, 64, 76, 88, 100, 112].map((t) => ({ x: t * TILE_SIZE + 20 }));
-  lvl.switchBox = new SwitchBox(108 * TILE_SIZE - 8, GROUND_Y - 70);
-  lvl.lightsOn = false;
-  return lvl;
+  // Entrée de la fête
+  addMystery(6, 3, 'grow'); addBrick(7, 3); addMystery(8, 3); addBrick(9, 3);
+  coinRow(7, 9, 5);
+  // Première piste de danse : plate-forme de caisses et bottes
+  for (let tx = 21; tx <= 24; tx++) { if (tx === 22) addMystery(tx, 3, 'boots'); else addBrick(tx, 3); }
+  coinRow(21, 24, 4.5);
+  // Deuxième piste : le bloc étoile
+  for (const tx of [38, 39, 41, 42]) addBrick(tx, 3);
+  addMystery(40, 3, 'star');
+  coinRow(38, 42, 4.5);
+  // Estrade haute
+  for (const tx of [60, 62, 63]) addBrick(tx, 4);
+  addMystery(61, 4, 'life');
+  coinRow(60, 63, 5.5);
+  for (const tx of [76, 77, 78]) addBrick(tx, 3);
+  addCoin(77 * TILE_SIZE + 6, GROUND_Y - 4.5 * TILE_SIZE);
+
+  // Piles d'enceintes à enjamber
+  for (const tx of [17, 33, 47]) blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y - TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.ROCK }));
+
+  // Scène cachée de la sono (tuiles 68-72) : un petit podium d'enceintes, la table de mixage est dessus, dans la pénombre
+  for (const [tx, hh] of [[68, 1], [69, 2], [70, 2], [71, 2], [72, 1]]) {
+    for (let h = 1; h <= hh; h++) blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.ROCK }));
+  }
+
+  // Scène du DJ : mur d'entrée (tuile 85) puis arène 85-97 ; le boss vole, pas de barrière de sortie
+  for (let h = 1; h <= 2; h++) blocks.push(new Block({ id: blockId++, x: 85 * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.CASTLE_WALL }));
+  const arena = { left: 85 * TILE_SIZE + 40, right: 97 * TILE_SIZE - 20 };
+  const boss = makeBoss('bat', arena);
+
+  // Escalier de gradins jusqu'au drapeau
+  for (let step = 1; step <= 6; step++) for (let h = 1; h <= step; h++) blocks.push(new Block({ id: blockId++, x: (101 + step - 1) * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.BRICK }));
+  const flagPole = new FlagPole(110 * TILE_SIZE, GROUND_Y - 8 * TILE_SIZE, GROUND_Y);
+  const castleX = 114 * TILE_SIZE;
+  for (let cx = 114; cx <= 120; cx++) for (let cy = 1; cy <= 4; cy++) {
+    blocks.push(new Block({ id: blockId++, x: cx * TILE_SIZE, y: GROUND_Y - cy * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: cy === 4 && cx % 2 === 1 ? BlockType.CASTLE_BATTLEMENT : BlockType.CASTLE_WALL }));
+  }
+
+  // Les fêtards
+  for (const tile of [11, 19, 27, 36, 44, 55, 66, 74]) { // hérissons en lunettes de soleil
+    enemyId++;
+    enemies.push(new Enemy({ id: enemyId, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: enemyId % 2 === 0 ? -60 : 60, type: EnemyType.GROUND_WALKER, skin: 'hedgehog' }));
+  }
+  for (const tile of [14, 30, 49, 58, 64]) { // lapins qui sautent en rythme
+    enemyId++;
+    enemies.push(new Enemy({ id: enemyId, x: tile * TILE_SIZE, y: GROUND_Y - 34, vx: 0, type: EnemyType.FROG, height: 34, shootCooldown: 0.5 + (enemyId % 3) * 0.4, skin: 'rabbit' }));
+  }
+  for (const tile of [23, 43, 67]) { // papillons de nuit
+    enemyId++;
+    enemies.push(new Enemy({ id: enemyId, x: tile * TILE_SIZE, y: GROUND_Y - 110, baseY: GROUND_Y - 110, vx: -45, type: EnemyType.FLYER, skin: 'moth' }));
+  }
+  // Hiboux DJ : patrouillent haut, lâchent des confettis qui collent aux pieds (ralentissent)
+  const birds = [[25, 300], [45, 340], [64, 320], [81, 240]].map(([tile, range], i) => new Bird({
+    id: i + 1, x: tile * TILE_SIZE, y: GROUND_Y - 140 - (i % 2) * 16, vx: i % 2 ? 80 : -80,
+    minX: tile * TILE_SIZE - range, maxX: tile * TILE_SIZE + range, dropTimer: 1.5 + i * 0.7,
+  }));
+  birds.forEach((b) => { b.skin = 'owl'; });
+
+  // Enceintes-trampolines
+  const springs = [12, 53].map((t, i) => new Spring({ id: i + 1, x: t * TILE_SIZE, y: GROUND_Y - 22 }));
+
+  const bgElements = [];
+  for (let i = 0; i < 12; i++) {
+    const baseX = i * 400;
+    bgElements.push(bg(baseX + 50, 60 + (i % 3) * 20, BgType.CLOUD_LARGE));
+    bgElements.push(bg(baseX + 260, 40 + (i % 2) * 25, BgType.CLOUD_SMALL));
+    bgElements.push(bg(baseX + 80, GROUND_Y, BgType.HILL_LARGE));
+    bgElements.push(bg(baseX + 220, GROUND_Y, BgType.HILL_SMALL));
+    bgElements.push(bg(baseX + 130, GROUND_Y, BgType.BUSH_SMALL));
+    bgElements.push(bg(baseX + 320, GROUND_Y, BgType.BUSH_LARGE));
+  }
+
+  return {
+    levelWidth, groundY: GROUND_Y, blocks, pipes: [], coins, enemies, fireTraps: [], boss, flagPole,
+    springs, mud: [], rainZones: [], birds, balloons: [], holes: [],
+    backgroundElements: bgElements, castleX, levelNumber: 'nuit', arena,
+    rave: true, springSkin: 'speaker', rockSkin: 'amp',
+    danceFloors: [{ x: 13 * TILE_SIZE, width: 18 * TILE_SIZE }, { x: 35 * TILE_SIZE, width: 14 * TILE_SIZE }, { x: 54 * TILE_SIZE, width: 22 * TILE_SIZE }],
+    lamps: [4, 16, 28, 40, 52, 64, 76, 88, 100, 112].map((t) => ({ x: t * TILE_SIZE + 20 })),
+    switchBox: new SwitchBox(69 * TILE_SIZE + 4, GROUND_Y - 2 * TILE_SIZE - 70),
+    lightsOn: false,
+  };
 }
 
 /**
@@ -378,10 +493,8 @@ export function generateWorldStreet() {
   const levelWidth = levelLengthTiles * TILE_SIZE;
 
   // Trous dans la chaussée (tuiles, bornes incluses)
-  const holes = [[20, 22], [45, 48], [68, 70], [91, 94]];
-  const isHole = (tx) => holes.some(([a, b]) => tx >= a && tx <= b);
+  // Plus de trous dans la chaussée : on ne tombe plus, tous les blocs sont accessibles
   for (let tx = 0; tx < levelLengthTiles; tx++) {
-    if (isHole(tx)) continue;
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND }));
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y + TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE * 3, type: BlockType.GROUND }));
   }
@@ -409,19 +522,37 @@ export function generateWorldStreet() {
   for (const tx of [77, 79]) addPig(tx * TILE_SIZE + 6, GROUND_Y - 5.5 * TILE_SIZE);
   addMystery(92, 3); addMystery(93, 3);
   addBrick(104, 3); addMystery(105, 3); addBrick(106, 3);
-  // Cochons en arc au-dessus des trous
-  for (const [a, b] of holes) {
-    const mid = (a + b + 1) / 2;
+  // Klaxons en arc au-dessus des trottoirs
+  for (const mid of [24, 44, 68, 94]) {
     for (let k = -1; k <= 1; k++) addPig((mid + k * 1.1) * TILE_SIZE - 16, GROUND_Y - (k === 0 ? 3.1 : 2.4) * TILE_SIZE);
   }
 
+  // Chantiers : cônes de signalisation (obstacles bas), grue et panneau en décor
+  const cones = [43, 45, 68, 70];
+  for (const tx of cones) blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y - TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.ROCK }));
+  bgElements.push(bg(41 * TILE_SIZE, GROUND_Y, BgType.CRANE), bg(44 * TILE_SIZE - 20, GROUND_Y, BgType.WORKSIGN));
+  bgElements.push(bg(66 * TILE_SIZE, GROUND_Y, BgType.CRANE), bg(69 * TILE_SIZE - 20, GROUND_Y, BgType.WORKSIGN));
+
+  // Bouches d'incendie : elles servent de ressort
+  const springs = [7, 28, 53, 64, 84, 100].map((t, i) => new Spring({ id: i + 1, x: t * TILE_SIZE, y: GROUND_Y - 22 }));
+  // Skateboards (un petit bonhomme dessus) : vitesse +55 % pendant quelques secondes
+  const skates = [22, 48, 74, 95].map((t, i) => ({ id: i + 1, x: t * TILE_SIZE + 20, taken: false }));
+  // Passages piétons (sur la chaussée, là où passent les voitures)
+  const crosswalks = [31, 58, 82, 103].map((t) => ({ x: t * TILE_SIZE, width: 3 * TILE_SIZE }));
   // Passants hostiles sur les trottoirs (pas dans les zones de circulation)
   for (const tile of [5, 15, 52, 74, 100]) {
     const id = enemyId++;
-    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: enemyId % 2 === 0 ? -60 : 60, type: EnemyType.GROUND_WALKER }));
+    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: enemyId % 2 === 0 ? -60 : 60, type: EnemyType.GROUND_WALKER, skin: 'scooter' }));
   }
+  // Pigeons : ils rôdent puis piquent en rase-mottes
   for (const tile of [30, 63, 88]) {
-    enemies.push(new Enemy({ id: enemyId++, x: tile * TILE_SIZE, y: GROUND_Y - 120, baseY: GROUND_Y - 120, vx: -50, type: EnemyType.FLYER }));
+    enemies.push(new Enemy({ id: enemyId++, x: tile * TILE_SIZE, y: GROUND_Y - 150, baseY: GROUND_Y - 150, vx: -45, width: 40, height: 30, type: EnemyType.FLYER, skin: 'pigeon' }));
+  }
+  // Rats d'égout : cachés sous une plaque, ils surgissent et filent sur le trottoir quand on approche
+  for (const tile of [14, 52, 78, 106]) {
+    const rat = new Enemy({ id: enemyId++, x: tile * TILE_SIZE, y: GROUND_Y - 24, width: 40, height: 24, vx: 0, type: EnemyType.RAT });
+    rat.hidden = true; rat.homeX = tile * TILE_SIZE;
+    enemies.push(rat);
   }
 
   // Candélabres qui tombent
@@ -444,6 +575,8 @@ export function generateWorldStreet() {
     bgElements.push(bg(baseX + 200, GROUND_Y, [BgType.BUILDING_C, BgType.BUILDING_A, BgType.BUILDING_B][i % 3]));
     bgElements.push(bg(baseX + 130, GROUND_Y, BgType.BUSH_SMALL));
     bgElements.push(bg(baseX + 350, GROUND_Y, BgType.BUSH_LARGE));
+    bgElements.push(bg(baseX + 330, GROUND_Y, [BgType.BUILDING_B, BgType.BUILDING_C, BgType.BUILDING_A][i % 3]));
+    bgElements.push(bg(baseX + 30, GROUND_Y, BgType.NEON_SIGN), bg(baseX + 215, GROUND_Y, BgType.NEON_SIGN), bg(baseX + 340, GROUND_Y, BgType.NEON_SIGN));
   }
 
   const flagPole = new FlagPole(132 * TILE_SIZE, GROUND_Y - 8 * TILE_SIZE, GROUND_Y);
@@ -453,7 +586,7 @@ export function generateWorldStreet() {
   return {
     levelWidth, groundY: GROUND_Y, blocks, pipes: [], coins, enemies, fireTraps: [], boss, flagPole,
     backgroundElements: bgElements, castleX: -9999, levelNumber: 'rue', arena,
-    cars: [], poles, trafficZones, holes: holes.map(([a, b]) => [a * TILE_SIZE, (b + 1) * TILE_SIZE]),
+    cars: [], poles, trafficZones, holes: [], springs, springSkin: 'hydrant', rockSkin: 'cone', skates, crosswalks, lights: [],
   };
 }
 
@@ -701,29 +834,165 @@ export function generateWorldSpace() {
 
 // ---------------------------------------------------------------- définition des niveaux (ordre de la campagne)
 // look : thème visuel · singleJump : pas de multi-saut en l'air · crossFire : tirs croisés · resetLives : repart à 5 vies / 5 cœurs
-export const LEVEL_ORDER = ['prairie', 'nuit', 'rue', 'maison', 'plage', 'espace', 'volcan'];
+
+// ================================================================ mondes 8, 9, 10 (construits sur un même squelette)
+/** Squelette commun : sol plat de 125 cases, scène du boss (case 85), escalier, drapeau et château. `content` pose le reste. */
+function buildThemedLevel({ levelNumber, bossKind, bgFn, content }) {
+  const blocks = []; const coins = []; const enemies = [];
+  let blockId = 1; let coinId = 1; let enemyId = 1;
+  const levelLengthTiles = 125;
+  const T = TILE_SIZE;
+  for (let tx = 0; tx < levelLengthTiles; tx++) {
+    blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y, width: T, height: T, type: BlockType.GROUND }));
+    blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y + T, width: T, height: T * 3, type: BlockType.GROUND }));
+  }
+  const ctx = {
+    blocks, coins, enemies,
+    mystery: (tx, ty, power = null) => blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1, power })),
+    brick: (tx, ty) => blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 })),
+    rock: (tx) => blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y - T, width: T, height: T, type: BlockType.ROCK })),
+    coin: (x, y) => coins.push(new CoinItem({ id: coinId++, x, y })),
+    coinRow: (tx0, tx1, ty) => { for (let tx = tx0; tx <= tx1; tx++) coins.push(new CoinItem({ id: coinId++, x: tx * T + 6, y: GROUND_Y - ty * T })); },
+    walker: (tile, skin, speed = 60) => { enemyId++; enemies.push(new Enemy({ id: enemyId, x: tile * T, y: GROUND_Y - 42, vx: enemyId % 2 === 0 ? -speed : speed, type: EnemyType.GROUND_WALKER, skin })); },
+    hopper: (tile, skin) => { enemyId++; enemies.push(new Enemy({ id: enemyId, x: tile * T, y: GROUND_Y - 34, vx: 0, type: EnemyType.FROG, height: 34, shootCooldown: 0.5 + (enemyId % 3) * 0.4, skin })); },
+    flyer: (tile, skin, h = 110) => { enemyId++; enemies.push(new Enemy({ id: enemyId, x: tile * T, y: GROUND_Y - h, baseY: GROUND_Y - h, vx: -45, type: EnemyType.FLYER, skin })); },
+  };
+  const extra = content(ctx) || {};
+
+  // Scène du boss : mur d'entrée (case 85), arène 85-97, pas de barrière de sortie
+  for (let h = 1; h <= 2; h++) blocks.push(new Block({ id: blockId++, x: 85 * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.CASTLE_WALL }));
+  const arena = { left: 85 * T + 40, right: 97 * T - 20 };
+  const boss = makeBoss(bossKind, arena);
+  for (let step = 1; step <= 6; step++) for (let h = 1; h <= step; h++) blocks.push(new Block({ id: blockId++, x: (101 + step - 1) * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.BRICK }));
+  const flagPole = new FlagPole(110 * T, GROUND_Y - 8 * T, GROUND_Y);
+  const castleX = 114 * T;
+  for (let cx = 114; cx <= 120; cx++) for (let cy = 1; cy <= 4; cy++) {
+    blocks.push(new Block({ id: blockId++, x: cx * T, y: GROUND_Y - cy * T, width: T, height: T, type: cy === 4 && cx % 2 === 1 ? BlockType.CASTLE_BATTLEMENT : BlockType.CASTLE_WALL }));
+  }
+  const bgElements = [];
+  for (let i = 0; i < 12; i++) bgFn(i * 400, bgElements);
+  return {
+    levelWidth: levelLengthTiles * T, groundY: GROUND_Y, blocks, pipes: [], coins, enemies, fireTraps: [], boss, flagPole,
+    springs: [], mud: [], rainZones: [], birds: [], balloons: [], holes: [],
+    backgroundElements: bgElements, castleX, levelNumber, arena, ...extra,
+  };
+}
+
+/** Niveau 8 — Le Pays des rêves : on compte les moutons en sautant par-dessus leurs barrières. */
+export function generateWorldDream() {
+  return buildThemedLevel({
+    levelNumber: 'reves', bossKind: 'sandman',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 40, 70, BgType.CLOUD_LARGE), bg(x + 250, 45, BgType.CLOUD_SMALL), bg(x + 90, GROUND_Y, BgType.PILLOWHILL),
+        bg(x + 230, GROUND_Y, BgType.HILL_SMALL), bg(x + 140, GROUND_Y, BgType.BUSH_SMALL), bg(x + 330, GROUND_Y, BgType.BUSH_LARGE));
+    },
+    content: (k) => {
+      const T = TILE_SIZE;
+      const fences = [10, 15, 19, 24, 28, 33, 37, 42, 46, 51, 55, 60, 64, 69, 73, 78, 82];
+      for (const t of fences) k.rock(t);
+      const sheep = fences.map((t, i) => ({ id: i + 1, x: t * T + T / 2, counted: false, hop: 0 }));
+      k.mystery(12, 4, 'grow'); k.brick(13, 4); k.coinRow(12, 13, 6);
+      k.brick(21, 4); k.mystery(22, 4, 'boots'); k.brick(23, 4); k.coinRow(21, 23, 5.7);
+      k.brick(30, 4); k.mystery(31, 4, 'star'); k.brick(32, 4); k.coinRow(30, 32, 5.7);
+      k.brick(43, 4); k.mystery(44, 4, 'life'); k.brick(45, 4); k.coinRow(43, 45, 5.7);
+      k.brick(61, 4); k.mystery(62, 4, 'grow'); k.brick(63, 4); k.coinRow(61, 63, 5.7);
+      k.mystery(75, 4); k.brick(76, 4); k.coinRow(75, 76, 5.7);
+      for (const [t, sk, sp] of [[12, 'clock', 88], [26, 'clock', 88], [40, 'clock', 88], [53, 'clock', 88], [67, 'clock', 88], [80, 'clock', 88]]) k.walker(t, sk, sp);
+      for (const t of [31, 48, 62, 74]) k.hopper(t, 'slipper');
+      for (const t of [20, 44, 70]) k.flyer(t, 'zzz', 125);
+      const springs = [17, 57, 67].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
+      return { springs, springSkin: 'pillow', rockSkin: 'fence', sheep };
+    },
+  });
+}
+
+/** Niveau 9 — Le Cimetière fêtard : on rallume des bougies de tombes ; fantômes timides, squelettes qui dansent. */
+export function generateWorldGrave() {
+  return buildThemedLevel({
+    levelNumber: 'cimetiere', bossKind: 'vampire',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 40, 60, BgType.CLOUD_LARGE), bg(x + 280, 40, BgType.CLOUD_SMALL), bg(x + 70, GROUND_Y, BgType.HILL_LARGE),
+        bg(x + 190, GROUND_Y, BgType.DEADTREE), bg(x + 260, GROUND_Y, BgType.TOMB), bg(x + 340, GROUND_Y, BgType.TOMB), bg(x + 120, GROUND_Y, BgType.BUSH_SMALL));
+    },
+    content: (k) => {
+      const T = TILE_SIZE;
+      for (const t of [9, 18, 29, 48, 57, 66, 75]) k.rock(t);
+      k.mystery(13, 3, 'grow'); k.brick(14, 3); k.coinRow(13, 14, 5);
+      k.brick(35, 2); k.mystery(36, 2, 'boots'); k.brick(37, 2); k.brick(38, 2); k.coinRow(35, 37, 3.7);
+      k.brick(42, 3); k.mystery(43, 3, 'star'); k.brick(44, 3); k.coinRow(42, 44, 4.7);
+      k.brick(60, 3); k.mystery(61, 3, 'life'); k.brick(62, 3); k.coinRow(60, 62, 4.7);
+      k.mystery(77, 3, 'grow'); k.brick(78, 3); k.coinRow(77, 78, 4.7);
+      const candles = [{ id: 1, x: 22 * T + 20, y: GROUND_Y, lit: false }, { id: 2, x: 37 * T + 20, y: GROUND_Y - 2 * T, lit: false },
+        { id: 3, x: 52 * T + 20, y: GROUND_Y, lit: false }, { id: 4, x: 71 * T + 20, y: GROUND_Y, lit: false }];
+      for (const t of [14, 24, 33, 46, 55, 64, 73]) k.walker(t, 'skeleton', 66);
+      for (const t of [20, 40, 59, 70]) k.hopper(t, 'pumpkin');
+      for (const t of [28, 50, 68]) k.flyer(t, 'ghost', 105);
+      const springs = [16, 62].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
+      const birds = [[26, 260], [52, 300], [71, 260]].map(([tile, range], i) => new Bird({
+        id: i + 1, x: tile * T, y: GROUND_Y - 150 - (i % 2) * 14, vx: i % 2 ? 90 : -90, minX: tile * T - range, maxX: tile * T + range, dropTimer: 9999,
+      }));
+      birds.forEach((b) => { b.skin = 'bat'; });
+      return { springs, springSkin: 'coffin', rockSkin: 'tomb', candles, birds };
+    },
+  });
+}
+
+/** Niveau 10 — Les vaches enlevées : on libère les vaches prisonnières des rayons tracteurs. */
+export function generateWorldFarm() {
+  return buildThemedLevel({
+    levelNumber: 'vaches', bossKind: 'cowship',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 50, 60, BgType.CLOUD_LARGE), bg(x + 260, 40, BgType.CLOUD_SMALL), bg(x + 80, GROUND_Y, BgType.HILL_LARGE),
+        bg(x + 200, GROUND_Y, BgType.BARN), bg(x + 340, GROUND_Y, BgType.HAYSTACK), bg(x + 130, GROUND_Y, BgType.BUSH_SMALL));
+    },
+    content: (k) => {
+      const T = TILE_SIZE;
+      for (const t of [10, 20, 31, 45, 58, 70, 79]) k.rock(t);
+      k.mystery(13, 3, 'grow'); k.brick(14, 3); k.coinRow(13, 14, 5);
+      k.brick(35, 3); k.mystery(36, 3, 'boots'); k.brick(37, 3); k.coinRow(35, 37, 4.7);
+      k.brick(40, 3); k.mystery(41, 3, 'star'); k.brick(42, 3); k.coinRow(40, 42, 4.7);
+      k.brick(61, 4); k.mystery(62, 4, 'life'); k.brick(63, 4); k.coinRow(61, 63, 5.7);
+      k.mystery(76, 3, 'grow'); k.brick(77, 3); k.coinRow(76, 77, 4.7);
+      const cows = [[14, 130], [27, 175], [38, 135], [50, 190], [63, 135], [75, 175]].map(([t, h], i) => ({ id: i + 1, x: t * T + 20, y: GROUND_Y - h, freed: false }));
+      for (const t of [12, 25, 35, 47, 56, 66, 76]) k.walker(t, 'alien', 70);
+      for (const t of [18, 40, 61, 72]) k.hopper(t, 'chicken');
+      for (const t of [22, 46, 69]) k.flyer(t, 'ufo', 115);
+      const springs = [24, 52, 74].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
+      const birds = [[24, 300], [48, 320], [67, 300], [81, 200]].map(([tile, range], i) => new Bird({
+        id: i + 1, x: tile * T, y: GROUND_Y - 150 - (i % 2) * 14, vx: i % 2 ? 90 : -90, minX: tile * T - range, maxX: tile * T + range, dropTimer: 2 + i * 0.7,
+      }));
+      birds.forEach((b) => { b.skin = 'crow'; });
+      return { springs, springSkin: 'hay', rockSkin: 'hay', cows, birds };
+    },
+  });
+}
+
+export const LEVEL_ORDER = ['prairie', 'nuit', 'rue', 'maison', 'plage', 'espace', 'volcan', 'reves', 'cimetiere', 'vaches'];
 export const LEVEL_DEFS = {
   prairie: {
-    id: 'prairie', icon: '🪙', name: 'La Prairie', look: 'day', generate: generateWorld1_1, flagRule: 'lives',
-    singleJump: false, crossFire: false, resetLives: false, announce: null,
+    id: 'prairie', icon: '✨', name: 'La Prairie', look: 'day', generate: generateWorld1_1, flagRule: null, coinGate: 70, coinName: 'lucioles',
+    singleJump: false, crossFire: false, resetLives: false, announce: '★ ALLUME LA LANTERNE AVANT LA NUIT : 70 LUCIOLES ★',
     thirdStar: { type: 'time', value: 150, label: 'Finir en moins de 2 min 30' },
   },
   nuit: {
-    id: 'nuit', icon: '🪙', name: 'La Prairie de nuit', look: 'night', generate: generateWorldNight, flagRule: 'switch',
+    id: 'nuit', icon: '🦉', name: 'La Rave de la forêt', look: 'night', generate: generateWorldRave, flagRule: 'switch',
     singleJump: false, crossFire: false, resetLives: true, darkness: true,
-    announce: '★ LA PRAIRIE DE NUIT : RALLUME L\'ÉCLAIRAGE ★',
+    announce: '★ LA RAVE DE LA FORÊT : TROUVE LA SONO CACHÉE ★',
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
   rue: {
     id: 'rue', icon: '📯', name: 'La Rue', look: 'street', generate: generateWorldStreet, flagRule: null,
     singleJump: false, crossFire: false, resetLives: true,
-    announce: '★ LA RUE : ATTENTION AUX VOITURES ★',
+    mission: { need: 3, name: 'feux', icon: '🚦', reject: 'Drapeau bloqué : mets les feux au vert', rejectFn: (n) => `🚦 Drapeau bloqué : il reste ${n} feu${n > 1 ? 'x' : ''} à mettre au vert` },
+    announce: '🚦 METS LES 3 FEUX AU VERT !', announceTime: 5, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
   maison: {
     id: 'maison', icon: '🐟', name: 'La Maison', look: 'house', generate: generateWorldHouse, flagRule: null,
     singleJump: false, crossFire: false, resetLives: true,
-    announce: '★ LA MAISON : ÇA MIAULE PARTOUT ★',
+    announce: '🧶 TROUVE LES 3 PELOTES DE LAINE !', announceTime: 5, announceBig: true,
+    mission: { need: 3, name: 'pelotes', icon: '🧶', reject: 'Drapeau bloqué : retrouve les pelotes de laine', rejectFn: (n) => `🧶 Drapeau bloqué : il reste ${n} pelote${n > 1 ? 's' : ''} de laine` },
+    post: (L) => placeHouseExtras(L),
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
   plage: {
@@ -744,6 +1013,249 @@ export const LEVEL_DEFS = {
     announce: '★ ENFER VOLCANIQUE ★',
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
+  reves: {
+    id: 'reves', icon: '🐑', name: 'Le Pays des rêves', look: 'dream', generate: generateWorldDream, flagRule: null, gravityScale: 0.82,
+    mission: { need: 30, name: 'moutons', reject: 'Pas encore endormi : saute plus de moutons' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '★ LE PAYS DES RÊVES : SAUTE 30 MOUTONS POUR T\'ENDORMIR ★',
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  cimetiere: {
+    id: 'cimetiere', icon: '🕯️', name: 'Le Cimetière fêtard', look: 'grave', generate: generateWorldGrave, flagRule: null,
+    mission: { need: 5, name: 'bougies', reject: 'La grille reste fermée : rallume plus de bougies' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '★ LE CIMETIÈRE FÊTARD : ALLUME 5 BOUGIES ★',
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  vaches: {
+    id: 'vaches', icon: '🐄', name: 'Les Vaches enlevées', look: 'farm', generate: generateWorldFarm, flagRule: null,
+    mission: { need: 8, name: 'vaches', reject: 'Il reste des vaches prisonnières : libère-en plus' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '★ LES VACHES ENLEVÉES : LIBÈRE 8 VACHES ★',
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
 };
 export const levelNumber = (id) => LEVEL_ORDER.indexOf(id) + 1;
 export const nextLevelId = (id) => LEVEL_ORDER[LEVEL_ORDER.indexOf(id) + 1] || null;
+
+// ================================================================ niveaux deux fois plus longs
+// On duplique la partie « de parcours » (avant l'arène du boss) : tout ce qui est après le point de coupe S est
+// décalé, et la zone [R0, S) est recopiée dans le trou ainsi ouvert (nouveaux identifiants).
+const ID_STEP = 100000;
+
+const cloneMemo = new Map(); // un même objet présent dans deux listes (ex. animaux : blocs + pets) reste partagé
+function clonePlain(o, dx, copyNo) {
+  if (cloneMemo.has(o)) return cloneMemo.get(o);
+  const n = Object.assign(Object.create(Object.getPrototypeOf(o)), o);
+  if (typeof n.x === 'number') n.x += dx;
+  if (typeof n.fx === 'number') n.fx += dx;
+  if (typeof n.homeX === 'number') n.homeX += dx;
+  if (typeof n.minX === 'number') n.minX += dx;
+  if (typeof n.maxX === 'number') n.maxX += dx;
+  if (typeof n.id === 'number') n.id += ID_STEP * copyNo;
+  cloneMemo.set(o, n);
+  return n;
+}
+
+function shiftInPlace(o, dx) {
+  for (const k of ['x', 'fx', 'minX', 'maxX', 'homeX']) if (typeof o[k] === 'number') o[k] += dx;
+}
+
+/** Cherche un couple (R0, S) sans objet à cheval sur la coupure, avec du sol de chaque côté. */
+function findSeam(L) {
+  const T = TILE_SIZE;
+  const sMax = Math.floor(L.arena.left / T) - 1;
+  const groundCols = new Set(L.blocks.filter((b) => b.type === BlockType.GROUND).map((b) => Math.round(b.x / T)));
+  const straddles = (edgeTile) => {
+    const e = edgeTile * T;
+    const hit = (a, b) => a < e && b > e;
+    for (const key of Object.keys(L)) {
+      const v = L[key];
+      if (!Array.isArray(v)) continue;
+      for (const it of v) {
+        if (Array.isArray(it)) { if (hit(it[0], it[1])) return true; continue; }
+        if (!it || typeof it !== 'object') continue;
+        if (typeof it.from === 'number' && typeof it.to === 'number') {
+          const scale = key === 'trafficZones' ? T : 1;
+          if (hit(it.from * scale, it.to * scale)) return true;
+          continue;
+        }
+        if (typeof it.x === 'number' && typeof it.width === 'number' && hit(it.x, it.x + it.width)) return true;
+      }
+    }
+    return false;
+  };
+  for (let S = sMax; S >= sMax - 6; S--) {
+    if (!groundCols.has(S - 1) || !groundCols.has(S - 2) || straddles(S)) continue;
+    for (let R0 = 9; R0 <= 16; R0++) {
+      if (groundCols.has(R0) && groundCols.has(R0 + 1) && groundCols.has(R0 - 1) && !straddles(R0)) return { R0, S };
+    }
+  }
+  return null;
+}
+
+const POWER_CYCLE = ['grow', 'boots', 'star', 'grow', 'life', 'boots'];
+
+export function stretchLevel(L, id) {
+  const T = TILE_SIZE;
+  const seam = findSeam(L);
+  if (!seam) { console.warn('stretchLevel : pas de coupure valable pour', id); return L; }
+  const { R0, S } = seam;
+  const x0 = R0 * T; const xs = S * T; const dx = xs - x0;
+  const inZone = (x) => x >= x0 && x < xs;
+  cloneMemo.clear();
+  const shifted = new Set();
+
+  // 1. recopies de la zone [R0, S)
+  const clones = {};
+  for (const key of Object.keys(L)) {
+    const v = L[key];
+    if (!Array.isArray(v) || key === 'backgroundElements') continue;
+    if (key === 'holes') { clones[key] = v.filter(([a]) => a >= x0 && a < xs).map(([a, b]) => [a + dx, b + dx]); continue; }
+    if (key === 'trafficZones') { clones[key] = v.filter((z) => z.from * T >= x0 && z.to * T <= xs).map((z) => ({ ...z, from: z.from + dx / T, to: z.to + dx / T })); continue; }
+    if (key === 'sharks') { clones[key] = v.filter((s) => s.from >= x0 && s.to <= xs).map((s) => Object.assign(Object.create(Object.getPrototypeOf(s)), s, { from: s.from + dx, to: s.to + dx, fx: s.fx + dx, id: s.id + ID_STEP })); continue; }
+    clones[key] = v.filter((o) => o && typeof o.x === 'number' && inZone(o.x)).map((o) => clonePlain(o, dx, 1));
+  }
+  const bgClones = L.backgroundElements.filter((o) => inZone(o.x)).map((o) => ({ ...o, x: o.x + dx }));
+
+  // 2. décalage de tout ce qui est à partir de S (arène, boss, drapeau, château…)
+  for (const key of Object.keys(L)) {
+    const v = L[key];
+    if (!Array.isArray(v)) continue;
+    if (key === 'holes') { for (const h of v) if (h[0] >= xs) { h[0] += dx; h[1] += dx; } continue; }
+    if (key === 'trafficZones') { for (const z of v) if (z.from * T >= xs) { z.from += dx / T; z.to += dx / T; } continue; }
+    if (key === 'sharks') { for (const s of v) if (s.from >= xs) { s.from += dx; s.to += dx; s.fx += dx; } continue; }
+    for (const o of v) if (o && typeof o.x === 'number' && o.x >= xs && !shifted.has(o)) { shifted.add(o); shiftInPlace(o, dx); }
+  }
+  for (const o of [L.boss, L.flagPole, L.switchBox].filter(Boolean)) if (!shifted.has(o)) { shifted.add(o); shiftInPlace(o, dx); }
+  if (L.castleX > 0) L.castleX += dx;
+  L.arena = { left: L.arena.left + dx, right: L.arena.right + dx };
+  L.levelWidth += dx;
+
+  // 3. on range les recopies dans le niveau
+  for (const [key, list] of Object.entries(clones)) L[key].push(...list);
+  L.backgroundElements.push(...bgClones);
+
+  // 4. pouvoirs dans les blocs « ? » (niveaux qui n'en ont pas encore), ballons à ramasser
+  const mystery = L.blocks.filter((b) => b.type === BlockType.MYSTERY_ACTIVE).sort((a, b) => a.x - b.x);
+  if (!mystery.some((b) => b.power)) {
+    mystery.forEach((b, i) => { if (i % 2 === 1) b.power = POWER_CYCLE[Math.floor(i / 2) % POWER_CYCLE.length]; });
+  }
+  // plus de cubes à casser : un petit groupe tous les ~11 cases, sur sol plein et sans rien autour
+  {
+    const nonGround = L.blocks.filter((b) => b.type !== BlockType.GROUND);
+    const cols = new Set(L.blocks.filter((b) => b.type === BlockType.GROUND).map((b) => Math.round(b.x / T)));
+    const solidKinds = new Set([BlockType.BRICK, BlockType.MYSTERY_ACTIVE, BlockType.MYSTERY_EMPTY]);
+    // pas de cubes au-dessus d'un obstacle au sol (tuyau, banc, chaussure, animal, rocher) : on ne pourrait plus sauter par-dessus
+    const busy = (tx) => nonGround.some((b) => Math.round(b.x / T) === tx && (!solidKinds.has(b.type) || (b.y <= GROUND_Y - 2 * T && b.y >= GROUND_Y - 6 * T)));
+    const springsMud = [...(L.springs || []), ...(L.mud || []), ...(L.poles || []), ...(L.sharks || [])];
+    let bid = 900000; let n = 0;
+    for (let tx = 12; tx < L.arena.left / T - 12; tx += 6) {
+      const span = [tx - 1, tx, tx + 1, tx + 2, tx + 3];
+      if (!span.every((c) => cols.has(c))) continue;
+      const wide = [tx - 1, tx, tx + 1, tx + 2, tx + 3, tx + 4];
+      if (wide.some(busy)) continue;
+      if (springsMud.some((o) => (o.x ?? 0) > (tx - 2) * T && (o.x ?? 0) < (tx + 5) * T)) continue;
+      const kinds = [BlockType.BRICK, BlockType.BRICK, BlockType.MYSTERY_ACTIVE, BlockType.BRICK];
+      kinds.forEach((type, i) => L.blocks.push(new Block({ id: bid++, x: (tx + i) * T, y: GROUND_Y - 3 * T, width: T, height: T, type, coinsRemaining: type === BlockType.BRICK ? 0 : 1 })));
+      n++;
+    }
+    L.bonusBricks = n;
+  }
+  L.birds ??= []; L.balloons ??= []; L.powerUps = [];
+  if (false) { // ballons supprimés
+    const cols = ['#FF5252', '#40C4FF', '#FFD600', '#69F0AE', '#E040FB'];
+    let i = 0;
+    for (let tx = 12; tx < S; tx += 9) L.balloons.push(new Balloon({ id: ++i, x: tx * T + 20, y: GROUND_Y - 130 - (i % 3) * 22, color: cols[i % cols.length] }));
+  }
+  L.stretch = { R0, S, dx };
+  return L;
+}
+
+// objet caché dans une brique (tirée au sort à chaque partie) : sans lui, le drapeau reste bloqué
+const HIDDEN_ITEMS = {
+  prairie: ['🍀', 'trèfle à quatre feuilles'], nuit: ['💿', 'disque d\'or'], rue: ['🎫', 'ticket doré'],
+  maison: ['🔑', 'clé de la porte'], plage: ['🦪', 'perle'], espace: ['🔋', 'pile d\'énergie'],
+  volcan: ['💎', 'rubis'], reves: ['🧸', 'doudou'], cimetiere: ['🪦', 'médaillon'], vaches: ['🔔', 'clochette'],
+};
+for (const [id, [icon, name]] of Object.entries(HIDDEN_ITEMS)) if (LEVEL_DEFS[id]) LEVEL_DEFS[id].hidden = { icon, name };
+
+for (const def of Object.values(LEVEL_DEFS)) {
+  const raw = def.generate;
+  def.rawGenerate = raw; // version courte, pour les tests
+  def.generate = () => { const L = stretchLevel(raw(), def.id); return def.post ? def.post(L) : L; };
+}
+// La rue : 3 feux tricolores posés après l'allongement (sinon ils seraient recopiés), hors des zones de circulation
+LEVEL_DEFS.rue.post = (L) => {
+  const T = TILE_SIZE;
+  // pas de brique basse au-dessus d'un cône : le héros y resterait coincé la tête sous la brique
+  const rocks = L.blocks.filter(b => b.type === BlockType.ROCK);
+  L.blocks = L.blocks.filter(b => b.type === BlockType.ROCK || b.type === BlockType.GROUND ||
+    !(b.y + b.height > GROUND_Y - 4 * T && b.y < GROUND_Y - 2 * T && rocks.some(r => Math.abs(r.x - b.x) <= 3 * T)));
+  const limit = Math.floor(L.arena.left / T) - 8;
+  const inZone = (t) => L.trafficZones.some((z) => t >= z.from - 1 && t <= z.to + 1);
+  const busy = (t) => L.blocks.some((b) => b.type !== BlockType.GROUND && b.x / T > t - 5 && b.x / T < t + 3)
+    || L.poles.some((q) => Math.abs(q.x / T - t) < 4) || L.springs.some((q) => Math.abs(q.x / T - t) < 3.5)
+    || L.crosswalks.some((q) => t >= q.x / T - 1 && t <= (q.x + q.width) / T + 1);
+  const used = [];
+  L.lights = [0.2, 0.5, 0.8].map((f, i) => {
+    const target = Math.round(f * limit);
+    let pick = null;
+    for (const strict of [true, false]) {
+      for (let d = 0; d <= 40 && pick === null; d++) {
+        for (const t of [target + d, target - d]) {
+          if (t < 14 || t > limit || used.some((u) => Math.abs(u - t) < 25)) continue;
+          if (strict && (inZone(t) || busy(t))) continue;
+          if (!strict && busy(t)) continue;
+          pick = t; break;
+        }
+      }
+      if (pick !== null) break;
+    }
+    pick ??= target; used.push(pick);
+    // petite plateforme de briques à gauche du feu : il faut grimper dessus pour atteindre la tête du feu
+    L.blocks.push(new Block({ id: 950000 + i * 10, x: (pick - 3) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
+    L.blocks.push(new Block({ id: 950001 + i * 10, x: (pick - 2) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
+    L.blocks.push(new Block({ id: 950002 + i * 10, x: (pick - 1) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
+    return { id: i + 1, x: pick * T + 20, green: false, done: false };
+  });
+  return L;
+};
+
+/** La maison (après étirement) : 3 pelotes de laine, coussins-ressorts, pointeurs laser, aspirateur robot. */
+function placeHouseExtras(L) {
+  const T = TILE_SIZE;
+  const solid = L.blocks.filter((b) => b.type !== BlockType.GROUND);
+  // case libre : rien (chaussure, gardien, étagère, bonus) à moins de 3 cases
+  const clear = (t) => !solid.some((b) => b.x / T > t - 3.2 && b.x / T < t + 3.4) && !L.enemies.some((n) => Math.abs(n.x / T - t) < 1.5);
+  const nearest = (t) => { for (let d = 0; d < 12; d++) { if (clear(t + d)) return t + d; if (clear(t - d)) return t - d; } return t; };
+
+  // coussins-ressorts : sauter plus haut
+  const cushionTiles = [];
+  for (const t of [10, 27, 40, 55, 67, 84, 112, 133, 144, 160, 176, 196]) { const c = nearest(t); if (!cushionTiles.some((u) => Math.abs(u - c) < 6) && c < L.arena.left / T - 6) cushionTiles.push(c); }
+  L.springs = cushionTiles.map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
+  L.springSkin = 'pillow';
+
+  // pointeurs laser (ramassables) : les chats courent après le point rouge
+  const laserTiles = [];
+  for (const t of [21, 62, 97, 142, 178]) { const c = nearest(t); if (!laserTiles.some((u) => Math.abs(u - c) < 5) && !cushionTiles.some((u) => Math.abs(u - c) < 3)) laserTiles.push(c); }
+  L.lasers = laserTiles.map((t, i) => ({ id: i + 1, x: t * T + 20, taken: false }));
+
+  // aspirateur robot : il traverse la pièce de droite à gauche (on peut lui sauter dessus)
+  L.cars = []; L.poles = [];
+  L.trafficZones = [{ from: 8, to: Math.floor(L.arena.left / T) - 8, interval: 7, speed: 105, timer: 3, kind: 'vacuum' }];
+
+  // les 3 pelotes : en haut d'un meuble, au-dessus d'un coussin, et chez le chat boss
+  const shelfTile = (() => { const row4 = L.blocks.filter((b) => b.type === BlockType.BRICK && Math.round((GROUND_Y - b.y) / T) === 4 && b.x / T > 60 && b.x / T < 100).sort((a, b) => a.x - b.x); return row4.length ? Math.round(row4[Math.floor(row4.length / 2)].x / T) : 80; })();
+  const cushion2 = cushionTiles.filter((t) => t > 130).sort((a, b) => a - b)[0] ?? 144;
+  L.springs.find((sp) => Math.round(sp.x / T) === cushion2); // (le coussin existe déjà)
+  const A = L.arena;
+  L.yarns = [
+    { id: 1, x: shelfTile * T + 20, y: GROUND_Y - 6.4 * T, color: '#FF5C8A', got: false },
+    { id: 2, x: cushion2 * T + 20, y: GROUND_Y - 7.2 * T, color: '#40C4FF', got: false },
+    { id: 3, x: A.left + 5 * T, cx: A.left + 5 * T, y: GROUND_Y - 40, color: '#FFD54F', got: false, boss: true },
+  ];
+  return L;
+}
+
+LEVEL_DEFS.prairie.thirdStar = { type: 'time', value: 300, label: 'Finir en moins de 5 minutes' };

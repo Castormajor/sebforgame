@@ -20,6 +20,7 @@ const speech = new SpeechHelper(audio);
 let engine = null;
 let hero = null;
 let running = false;
+let paused = false;
 let rafId = 0;
 let lastTs = 0;
 let highScore = 0;
@@ -36,7 +37,7 @@ const el = {
   stage: $('#stage'), cv: $('#cv'),
   hudLeft: $('#hud-left'), hudLevel: $('#hud-level'), hudHero: $('#hud-hero'), hudTrait: $('#hud-trait'),
   hudLives: $('#hud-lives'), hudHearts: [...document.querySelectorAll('#hud-hearts .heart')],
-  hudScore: $('#hud-score'), hudPigs: $('#hud-pigs'),
+  hudScore: $('#hud-score'), hudPigs: $('#hud-pigs'), hudHidden: $('#hud-hidden'),
   over: $('#dlg-over'), win: $('#dlg-win'),
   toast: $('#toast'), toastMsg: $('#toast-msg'), toastAction: $('#toast-action'),
 };
@@ -81,6 +82,60 @@ function toggleMute() {
   audio.isMuted = !audio.isMuted;
   syncMuteIcons();
 }
+// ------------------------------------------------------------------ mode enfant (sans gros mots), activé par défaut
+const KID_KEY = 'sebgame.kid.v1';
+let kidMode = true;
+try { kidMode = localStorage.getItem(KID_KEY) !== '0'; } catch { /* stockage indisponible */ }
+function syncKid() {
+  speech.kidMode = kidMode;
+  for (const btn of [$('#menu-kid'), $('#btn-kid')]) {
+    btn.classList.toggle('off', !kidMode);
+    btn.setAttribute('aria-pressed', String(kidMode));
+    btn.title = kidMode ? 'Mode enfant activé' : 'Mode enfant désactivé';
+  }
+  $('#over-title').textContent = kidMode ? 'Perdu !' : 'Puteputepute !';
+}
+function toggleKid() {
+  audio.unlock();
+  kidMode = !kidMode;
+  try { localStorage.setItem(KID_KEY, kidMode ? '1' : '0'); } catch { /* ignore */ }
+  syncKid();
+  toast(kidMode ? '👶 Mode enfant activé' : 'Mode enfant désactivé', { duration: 1600 });
+}
+// ------------------------------------------------------------------ mode Défi : ennemis plus malins, moins de cadeaux
+const CHALLENGE_KEY = 'sebgame.challenge.v1';
+let challengeMode = false;
+try { challengeMode = localStorage.getItem(CHALLENGE_KEY) === '1'; } catch { /* stockage indisponible */ }
+function syncChallenge() {
+  const btn = $('#menu-challenge');
+  btn.classList.toggle('off', !challengeMode);
+  btn.setAttribute('aria-pressed', String(challengeMode));
+  btn.title = challengeMode ? 'Mode Défi activé' : 'Mode Défi désactivé';
+}
+function toggleChallenge() {
+  audio.unlock();
+  challengeMode = !challengeMode;
+  try { localStorage.setItem(CHALLENGE_KEY, challengeMode ? '1' : '0'); } catch { /* ignore */ }
+  syncChallenge();
+  toast(challengeMode ? '⚔️ Mode Défi : ennemis plus malins, moins de cadeaux' : 'Mode Défi désactivé', { duration: 2200 });
+}
+$('#menu-challenge').addEventListener('click', toggleChallenge);
+syncChallenge();
+$('#menu-kid').addEventListener('click', toggleKid);
+$('#btn-kid').addEventListener('click', toggleKid);
+
+// ------------------------------------------------------------------ pause
+function setPaused(on) {
+  if (!running || (on && engine && engine.status !== GameStatus.PLAYING)) return;
+  paused = on;
+  $('#dlg-pause').hidden = !on;
+  $('#btn-pause').textContent = on ? '▶' : '⏸';
+  releaseAllInputs();
+  lastTs = 0;
+  if (on) { audio.suspend(); try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } } else audio.resume();
+}
+$('#btn-pause').addEventListener('click', () => setPaused(!paused));
+$('#pause-resume').addEventListener('click', () => setPaused(false));
 $('#menu-sound').addEventListener('click', toggleMute);
 $('#btn-mute').addEventListener('click', toggleMute);
 
@@ -333,6 +388,8 @@ const KEYMAP = {
 
 window.addEventListener('keydown', (e) => {
   if (!running) return;
+  if (e.code === 'KeyP') { setPaused(!paused); return; }
+  if (paused) return;
   if (e.code === 'Escape') { goMenu(); return; }
   const action = KEYMAP[e.code];
   if (!action) return;
@@ -386,9 +443,20 @@ function updateHud() {
     hud.score = engine.score;
     el.hudScore.textContent = `SCORE ${pad(Math.max(0, hud.score), 6)}`;
   }
-  if (engine.coinCount !== hud.pigs) {
-    hud.pigs = engine.coinCount;
-    el.hudPigs.textContent = `${engine.def.icon || '🪙'} x ${pad(hud.pigs, 2)}`;
+  const ms = engine.def.mission;
+  const gate = ms ? ms.need : (engine.def.coinGate || 0);
+  const shownCoins = ms ? engine.missionCount : (gate ? engine.coinCount - engine.levelStartCoins : engine.coinCount);
+  const coinKey = `${shownCoins}/${gate}`;
+  if (coinKey !== hud.pigs) {
+    hud.pigs = coinKey;
+    el.hudPigs.textContent = `${(ms && ms.icon) || engine.def.icon || '🪙'} x ${pad(shownCoins, 2)}${gate ? `/${gate}` : ''}`;
+  }
+  const hd = engine.def.hidden;
+  const hidKey = hd ? `${engine.currentLevel}${engine.hiddenFound ? '+' : '-'}` : '';
+  if (hidKey !== hud.hidden) {
+    hud.hidden = hidKey;
+    el.hudHidden.hidden = !hd;
+    if (hd) { el.hudHidden.textContent = hd.icon; el.hudHidden.classList.toggle('found', engine.hiddenFound); el.hudHidden.title = hd.name; }
   }
   const [txt, cls] = traitStatus();
   if (txt !== hud.trait) {
@@ -410,7 +478,7 @@ function frame(now) {
   if (!running) return;
   rafId = requestAnimationFrame(frame);
 
-  if (lastTs) engine.update((now - lastTs) / 1000);
+  if (!paused && lastTs) engine.update((now - lastTs) / 1000);
   lastTs = now;
 
   ctx.setTransform(view.k, 0, 0, view.k, 0, 0);
@@ -572,7 +640,7 @@ function startGame(h, opts = {}) {
   run = { level: opts.level || 'prairie', seed: opts.seed ?? null, defi: opts.defi || null, from: opts.from || 'menu' };
   results = {};
   engine = new GameEngine(h, audio, () => speech.speakDeathPhrase(), {
-    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone,
+    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi,
   });
   overShown = false;
   winShown = false;
@@ -590,6 +658,7 @@ function startGame(h, opts = {}) {
 
   history.pushState({ game: true }, '');
   running = true;
+  paused = false; $('#dlg-pause').hidden = true; $('#btn-pause').textContent = '⏸';
   lastTs = 0;
   cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(frame);
@@ -599,6 +668,7 @@ function startGame(h, opts = {}) {
 function exitGame() {
   if (!running && el.game.hidden) return;
   running = false;
+  paused = false; $('#dlg-pause').hidden = true;
   cancelAnimationFrame(rafId);
   releaseAllInputs();
   audio.stopBgm();
@@ -632,11 +702,12 @@ if (history.state && history.state.game) history.replaceState(null, '');
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (running && !paused) setPaused(true); // interrompu : le jeu se met en pause tout seul
     lastTs = 0;
     releaseAllInputs();
     audio.suspend();
   } else {
-    audio.resume();
+    if (!paused) audio.resume();
     lastTs = 0;
     if (running) acquireWakeLock();
   }
@@ -726,6 +797,7 @@ if ('serviceWorker' in navigator) {
 // ------------------------------------------------------------------ démarrage
 buildMenu();
 syncMuteIcons();
+syncKid();
 if (!navigator.onLine) toast('Hors ligne — le jeu fonctionne quand même 👌');
 
 

@@ -13,6 +13,7 @@ export const BlockType = Object.freeze({
   BENCH: 'BENCH',
   SHOE: 'SHOE',
   PET: 'PET',
+  ROCK: 'ROCK',
 });
 
 export const FireTrapPhase = Object.freeze({
@@ -24,7 +25,10 @@ export const FireTrapPhase = Object.freeze({
 export const EnemyType = Object.freeze({
   GROUND_WALKER: 'GROUND_WALKER',
   FLYER: 'FLYER',
+  FROG: 'FROG',
+  RAT: 'RAT',
   SHOOTER: 'SHOOTER',
+  PLANE: 'PLANE', // avion en papier : traverse l'écran en ligne droite
 });
 
 export const BossPigState = Object.freeze({
@@ -59,6 +63,7 @@ export class Block {
     this.height = o.height;
     this.type = o.type;
     this.coinsRemaining = o.coinsRemaining ?? 1;
+    this.power = o.power ?? null; // pouvoir caché dans un bloc « ? » : 'grow' | 'star' | 'life' | 'boots'
     this.bumpOffset = 0;
     this.bumpVelocity = 0;
   }
@@ -140,6 +145,7 @@ export class Enemy {
     this.animTimer = 0;
     this.shootCooldown = o.shootCooldown ?? 2.0;
     this.stunTimer = 0;
+    this.skin = o.skin ?? null;
   }
   bounds() { return rect(this.x, this.y, this.x + this.width, this.y + this.height); }
 }
@@ -314,8 +320,9 @@ export class Car {
     this.id = o.id;
     this.x = o.x;
     this.y = o.y;
-    this.width = o.width ?? 118;
-    this.height = o.height ?? 46;
+    this.kind = o.kind ?? 'car'; // 'car', 'truck' ou 'vacuum' (aspirateur robot)
+    this.width = o.width ?? (this.kind === 'truck' ? 196 : this.kind === 'vacuum' ? 78 : 118);
+    this.height = o.height ?? (this.kind === 'truck' ? 76 : this.kind === 'vacuum' ? 24 : 46);
     this.vx = o.vx;
     this.color = o.color;
     this.active = true;
@@ -354,4 +361,49 @@ export class SandShark {
     this.height = 0;
     this.hit = false;
   }
+}
+
+/** Pouvoir qui sort d'un bloc « ? ». */
+export class PowerUp {
+  constructor(o) {
+    this.id = o.id; this.x = o.x; this.y = o.y;
+    this.width = 30; this.height = 30;
+    this.vx = o.vx ?? 70; this.vy = o.vy ?? -330;
+    this.kind = o.kind;
+    this.active = true;
+    this.age = 0;
+  }
+  bounds() { return rect(this.x, this.y, this.x + this.width, this.y + this.height); }
+}
+
+/** Ballon à ramasser (points bonus, inoffensif). */
+export class Balloon {
+  constructor(o) {
+    this.id = o.id; this.x = o.x; this.baseY = o.y; this.y = o.y;
+    this.color = o.color ?? '#FF5252';
+    this.alive = true;
+    this.phase = (o.id * 1.7) % 6.28;
+  }
+  bounds() { return rect(this.x - 15, this.y - 20, this.x + 15, this.y + 22); }
+}
+
+/** Oiseau décoratif qui lâche des fientes au-dessus du joueur (gênant, jamais mortel). */
+export class Bird {
+  constructor(o) {
+    this.id = o.id; this.x = o.x; this.baseY = o.y; this.y = o.y;
+    this.vx = o.vx ?? -70;
+    this.minX = o.minX ?? o.x - 400; this.maxX = o.maxX ?? o.x + 400;
+    this.dropTimer = o.dropTimer ?? 2;
+    this.phase = (o.id * 2.3) % 6.28;
+    this.alive = true;
+  }
+}
+
+export class Spring {
+  constructor(o) { this.id = o.id; this.x = o.x; this.y = o.y; this.width = 40; this.height = 22; this.squash = 0; this.cool = 0; }
+}
+
+export class Dropping {
+  constructor(o) { this.x = o.x; this.y = o.y; this.vy = 0; this.active = true; }
+  bounds() { return rect(this.x - 7, this.y - 7, this.x + 7, this.y + 7); }
 }

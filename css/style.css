@@ -76,6 +76,16 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 }
 .menu-header .record { justify-self: start; }
 .menu-header .round-btn { justify-self: end; }
+.menu-btns { display: flex; gap: 8px; justify-self: end; }
+@media (max-width: 560px) {
+  .menu-header { grid-template-columns: 1fr auto; }
+  .menu-header .title-block { grid-column: 1 / -1; grid-row: 2; text-align: center; }
+}
+.round-btn.kid { background: var(--panel); border-color: #8affb0; color: #8affb0; }
+.round-btn.challenge { background: var(--panel); border-color: #ff8a3d; color: #ff8a3d; }
+.round-btn.challenge.off { border-color: #6b5a8a; color: #6b5a8a; opacity: 0.8; filter: grayscale(1); }
+.round-btn.pause { background: var(--panel); border-color: #ffe14d; color: #ffe14d; }
+.round-btn.kid.off { border-color: #6b5a8a; color: #6b5a8a; opacity: 0.8; }
 
 .badge.record {
   background: #381a60; border: 1.5px solid var(--gold); border-radius: 8px;
@@ -376,3 +386,8 @@ a.btn { text-decoration: none; }
 .music-row select { min-width: 0; padding: 9px 8px; border-radius: 10px; border: 2px solid #3b2a66; background: #1a1233; color: #fff; font: inherit; font-size: 13px; }
 .music-row button { height: 40px; border-radius: 10px; border: 2px solid #00e5ff; background: transparent; color: #00e5ff; font-size: 16px; cursor: pointer; }
 .music-row button.on { background: #00e5ff; color: #0f0a1c; }
+
+/* case de l'objet caché : grisée tant qu'il n'est pas trouvé */
+.hud-score .hid { margin-left: 6px; filter: grayscale(1) brightness(0.8); opacity: 0.5; transition: opacity .3s; }
+.hud-score .hid.found { filter: none; opacity: 1; animation: hidpop .6s ease-out; }
+@keyframes hidpop { 0% { transform: scale(2.2); } 100% { transform: scale(1); } }

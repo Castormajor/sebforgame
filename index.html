@@ -27,6 +27,7 @@
     <defs>
       <symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></symbol>
       <symbol id="i-mute" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></symbol>
+      <symbol id="i-kid" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.5 4a6.5 2.2 0 1013 0 6.5 2.2 0 10-13 0zm1.7 0a4.8 1.1 0 109.6 0 4.8 1.1 0 10-9.6 0zM12 7.2a7.4 7.4 0 100 14.8 7.4 7.4 0 000-14.8zM9 12.1a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5zm6 0a1.25 1.25 0 100 2.5 1.25 1.25 0 000-2.5zM8.3 16.4c.9 1.5 2.1 2.3 3.7 2.3s2.8-.8 3.7-2.3l-1.1-.6c-.7 1.1-1.5 1.6-2.6 1.6s-1.9-.5-2.6-1.6z"/></symbol>
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></symbol>
       <symbol id="i-left" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
       <symbol id="i-right" viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></symbol>
@@ -48,9 +49,15 @@
           <h1 id="app-title">SebForGameTourette</h1>
           <p class="subtitle">CHOISIS TON JOUEUR &amp; EN AVANT !</p>
         </div>
-        <button id="menu-sound" class="round-btn cyan" type="button" aria-label="Activer / couper le son">
-          <svg class="ic"><use href="#i-vol"/></svg>
-        </button>
+        <div class="menu-btns">
+          <button id="menu-challenge" class="round-btn challenge off" type="button" aria-label="Mode Défi (niveaux plus difficiles)" aria-pressed="false">⚔️</button>
+          <button id="menu-kid" class="round-btn kid" type="button" aria-label="Mode enfant (sans gros mots)" aria-pressed="true">
+            <svg class="ic"><use href="#i-kid"/></svg>
+          </button>
+          <button id="menu-sound" class="round-btn cyan" type="button" aria-label="Activer / couper le son">
+            <svg class="ic"><use href="#i-vol"/></svg>
+          </button>
+        </div>
       </header>
 
       <div id="hero-grid" class="hero-grid"></div>
@@ -102,9 +109,14 @@
         <div class="pill hud-score">
           <span id="hud-score">SCORE 000000</span>
           <span id="hud-pigs" class="pigs">🐷 x 00</span>
+          <span id="hud-hidden" class="hid" hidden>❔</span>
         </div>
 
         <div class="hud-actions">
+          <button id="btn-pause" class="round-btn pause" type="button" aria-label="Mettre le jeu en pause">⏸</button>
+          <button id="btn-kid" class="round-btn kid" type="button" aria-label="Mode enfant (sans gros mots)" aria-pressed="true">
+            <svg class="ic"><use href="#i-kid"/></svg>
+          </button>
           <button id="btn-mute" class="round-btn cyan" type="button" aria-label="Activer / couper le son">
             <svg class="ic"><use href="#i-vol"/></svg>
           </button>
@@ -125,10 +137,21 @@
         <button class="jump" type="button" data-act="jump" aria-label="Sauter"><span>SAUT</span><i>▲</i></button>
       </div>
 
+      <!-- Pause -->
+      <div id="dlg-pause" class="overlay neutral" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <div class="dialog">
+          <h2 id="pause-title" class="dlg-title">PAUSE</h2>
+          <p class="dlg-sub">Le jeu est arrêté.</p>
+          <div class="dlg-actions">
+            <button id="pause-resume" class="btn primary" type="button">▶ REPRENDRE</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Game over -->
       <div id="dlg-over" class="overlay over" role="dialog" aria-modal="true" aria-labelledby="over-title" hidden>
         <div class="dialog">
-          <h2 id="over-title" class="dlg-title">Puteputepute !</h2>
+          <h2 id="over-title" class="dlg-title">Perdu !</h2>
           <p class="dlg-sub" id="over-sub">Vies épuisées !</p>
           <div class="dlg-stats"><span id="over-score">SCORE: 0</span><span id="over-pigs">PIÈCES: 0</span></div>
           <p id="over-note" class="dlg-note" hidden></p>
