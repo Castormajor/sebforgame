@@ -1,3 +1,7 @@
+## v2.12.1 (19/12/2026)
+
+- **Numéro de version et date** affichés dans le menu (bas de l'écran) et sur l'écran de pause. Ils se règlent dans `js/version.js` (à mettre à jour avec `VERSION` de `sw.js` à chaque livraison).
+
 ## v2.12.0 — Objet caché dans les niveaux
 
 - Chaque niveau cache un **objet** dans une **brique** (jamais un « ? »), tirée au sort à chaque partie : 🍀 trèfle (Prairie), 💿 disque d'or (Nuit), 🎫 ticket doré (Rue), 🔑 clé (Maison), 🦪 perle (Plage), 🔋 pile (Espace), 💎 rubis (Volcan), 🧸 doudou (Rêves), 🪦 médaillon (Cimetière), 🔔 clochette (Vaches).

@@ -3,6 +3,7 @@ import { HEROES, heroById } from './heroes.js';
 import { GameEngine, GameStatus } from './engine.js';
 import { drawWorld, drawHeroAvatar, BASE_H, MIN_W } from './renderer.js';
 import { RetroAudio } from './audio.js';
+import { APP_VERSION, APP_DATE } from './version.js';
 import { TRACKS, WORLD_LABELS } from './music.js';
 import { SpeechHelper } from './speech.js';
 import {
@@ -851,3 +852,5 @@ $('#voice-test').addEventListener('click', () => {
   $('#voice-status').textContent = msg;
   setTimeout(() => { if (speech.lastStatus && speech.lastStatus !== 'ok') $('#voice-status').textContent = `${msg} — ${speech.lastStatus}`; }, 1800);
 });
+
+for (const v of document.querySelectorAll('.app-version')) v.textContent = `Version ${APP_VERSION.replace('v', '')} · ${APP_DATE}`;

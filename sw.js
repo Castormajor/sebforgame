@@ -7,7 +7,7 @@
  * ⚠️ À CHAQUE MISE À JOUR du jeu : incrémente VERSION ci-dessous. Les joueurs déjà installés
  * verront alors « Nouvelle version prête » et rechargeront en un tap.
  */
-const VERSION = 'v2.12.0';
+const VERSION = 'v2.12.1';
 const CACHE = `sebgame-${VERSION}`;
 
 const PRECACHE = [
@@ -16,6 +16,7 @@ const PRECACHE = [
   './manifest.webmanifest',
   './css/style.css',
   './js/main.js',
+  './js/version.js',
   './js/engine.js',
   './js/entities.js',
   './js/levels.js',
