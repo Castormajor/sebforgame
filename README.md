@@ -1,3 +1,7 @@
+## v2.12.2 (19/12/2026)
+
+- **Vie perdue** : la voix ne dit plus les 5 mots d'affilée mais **un seul**, tiré au hasard (jamais le même deux fois de suite). La musique est coupée le temps du mot, plus court qu'avant.
+
 ## v2.12.1 (19/12/2026)
 
 - **Numéro de version et date** affichés dans le menu (bas de l'écran) et sur l'écran de pause. Ils se règlent dans `js/version.js` (à mettre à jour avec `VERSION` de `sw.js` à chaque livraison).

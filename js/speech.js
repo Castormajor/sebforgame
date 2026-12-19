@@ -42,8 +42,15 @@ export class SpeechHelper {
     } catch { /* ignore */ }
   }
 
-  /** Les 5 mots, dits d'une traite à chaque vie perdue ; la musique est écrasée tant que la voix parle. */
-  speakDeathPhrase(text = SWEAR_WORDS.join('. ') + '.') {
+  /** Un seul mot, tiré au hasard parmi les 5 (jamais le même deux fois de suite), à chaque vie perdue ; la musique est écrasée tant que la voix parle. */
+  _randomWord() {
+    let i = Math.floor(Math.random() * SWEAR_WORDS.length);
+    if (i === this.lastWord) i = (i + 1 + Math.floor(Math.random() * (SWEAR_WORDS.length - 1))) % SWEAR_WORDS.length;
+    this.lastWord = i;
+    return SWEAR_WORDS[i] + '.';
+  }
+
+  speakDeathPhrase(text = this._randomWord()) {
     if (this.kidMode) return; // mode enfant : on ne dit pas les mots
     const my = ++this.token;
     let finished = false;
