@@ -517,6 +517,7 @@ export class GameEngine {
     this.updateSpa(safeDt);
     this.updateHospital(safeDt);
     this.updatePark(safeDt);
+    this.updateOffice(safeDt);
     this.updateSkates();
     this.updateLasers(safeDt);
     this.checkHiddenFound();
@@ -1646,9 +1647,9 @@ export class GameEngine {
         boss.vy = -600; boss.vx = boss.x + boss.width / 2 < (this.level.arena.left + this.level.arena.right) / 2 ? 220 : -220;
         boss.afterLand = 'HAIR'; set('LEAP'); break;
       case 'shark': set('SINK'); break;
-      case 'alien': case 'vampire': set('VANISH'); break;
+      case 'alien': case 'vampire': case 'gamemaster': set('VANISH'); break;
       case 'sandman': case 'cowship': set('ASCEND'); break;
-      case 'masseuse': case 'surgeon': case 'clown': set('WALK'); break;
+      case 'masseuse': case 'surgeon': case 'clown': case 'pdg': set('WALK'); break;
       default: break;
     }
   }
@@ -2059,6 +2060,105 @@ export class GameEngine {
         }
         break;
       }
+      // ---- Maître du jeu : disparaît, réapparaît, lance trois cadenas, puis s'assoit pour réfléchir
+      case 'gamemaster': {
+        switch (boss.state) {
+          case 'INTRO': face(); if (t >= 1.2) go('VANISH'); break;
+          case 'VANISH':
+            boss.alpha = Math.max(0, 1 - t / 0.4);
+            if (t >= 0.4) {
+              let nx = mid - w / 2;
+              for (let k = 0; k < 8; k++) {
+                const cand = AL + this.grnd() * (AR - AL - w);
+                if (Math.abs(cand + w / 2 - pcx) > 190) { nx = cand; break; }
+              }
+              boss.x = nx; boss.y = GROUND_Y - boss.height;
+              this.audio.playWarp();
+              go('APPEAR');
+            }
+            break;
+          case 'APPEAR': boss.alpha = Math.min(1, t / 0.4); face(); if (t >= 0.4) go('CAST'); break;
+          case 'CAST':
+            boss.alpha = 1; face();
+            for (const [k, at] of [[1, 0.4], [2, 0.85], [3, 1.3]]) {
+              if (t > at && boss.fl < k) {
+                boss.fl = k;
+                const dirv = boss.isFacingLeft ? -1 : 1;
+                this.bossShot(cx() + dirv * 26, boss.y + 30, dirv * (180 + k * 35), -240 + k * 70, 'padlock', { radius: 11 });
+                this.audio.playBump();
+              }
+            }
+            if (t > 1.9) go('DIZZY');
+            break;
+          case 'DIZZY':
+            boss.alpha = 1; boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.4) go('VANISH');
+            break;
+          default: break;
+        }
+        break;
+      }
+      // ---- PDG géant (méga boss, 3 phases selon ses points de vie)
+      case 'pdg': {
+        const ph = boss.health > 6 ? 1 : boss.health > 3 ? 2 : 3;
+        boss.phaseNo = ph;
+        switch (boss.state) {
+          case 'INTRO': face(); if (t >= 1.8) go('WALK'); break;
+          case 'WALK': {
+            const dir = pcx < cx() ? -1 : 1;
+            boss.x = clamp(boss.x + dir * (55 + ph * 25) * dt, AL, AR - w); boss.isFacingLeft = dir < 0;
+            if (t > 1.5) go(ph === 1 ? 'THROW' : ph === 2 ? 'AIM' : 'WINDUP');
+            break;
+          }
+          case 'THROW': { // la réunion : avions en papier et mugs de café
+            face();
+            const dirv = boss.isFacingLeft ? -1 : 1;
+            for (const [k, at] of [[1, 0.4], [2, 0.8], [3, 1.2], [4, 1.6]]) {
+              if (t > at && boss.fl < k) {
+                boss.fl = k;
+                this.bossShot(cx() + dirv * 50, boss.y + 60, dirv * (200 + k * 30), -240 + (k % 2) * 90, k % 2 ? 'plane' : 'mug', { radius: 10 });
+                this.audio.playBump();
+              }
+            }
+            if (t > 2.3) go('REST');
+            break;
+          }
+          case 'AIM': // la restructuration : pointeur laser (alerte), puis faisceau bas à enjamber
+            face(); boss.x += Math.sin(t * 40) * 0.8;
+            if (t > 0.9) { boss.beamDir = boss.isFacingLeft ? -1 : 1; this.audio.playFlameWhoosh(); go('BEAM'); }
+            break;
+          case 'BEAM': {
+            const d = boss.beamDir; const ex = cx() + d * 40;
+            boss.beam = { left: d < 0 ? AL - 60 : ex, right: d < 0 ? ex : AR + 60, top: GROUND_Y - 56, bottom: GROUND_Y - 34 };
+            if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), boss.beam)) this.takeHeartDamage();
+            if (t > 1.2) { boss.beam = null; go('REST'); }
+            break;
+          }
+          case 'WINDUP': // la fusion : il charge… 
+            face(); boss.x += Math.sin(t * 50) * 1.6;
+            if (t > 0.9) { boss.dashDir = boss.isFacingLeft ? -1 : 1; this.audio.playFlameWhoosh(); go('DASH'); }
+            break;
+          case 'DASH': {
+            boss.x += boss.dashDir * 460 * dt;
+            const hitWall = boss.x <= AL || boss.x + w >= AR;
+            boss.x = clamp(boss.x, AL, AR - w);
+            if (hitWall || t > 2.3) {
+              this.audio.playBump();
+              this.bossShot(cx(), GROUND_Y - 12, -230, 0, 'wave', { radius: 12, ground: true });
+              this.bossShot(cx(), GROUND_Y - 12, 230, 0, 'wave', { radius: 12, ground: true });
+              this.spawnStunnedStars(cx(), boss.y - 12);
+              go('REST');
+            }
+            break;
+          }
+          case 'REST': // essoufflé : c'est le moment de lui sauter dessus
+            boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.6) go('WALK');
+            break;
+          default: break;
+        }
+        break;
+      }
       // ---- Vache-soucoupe : survole, verrouille ta position, rayon tracteur, tombe en panne et se pose
       case 'cowship': {
         switch (boss.state) {
@@ -2426,6 +2526,22 @@ export class GameEngine {
     if (!this.level.slides || p.isDead) return;
     const pcx = p.x + p.width / 2;
     if (p.isGrounded && this.level.slides.some((sl) => pcx > sl.from * TILE_SIZE && pcx < (sl.to + 1) * TILE_SIZE)) p.x += 230 * dt;
+  }
+
+  // ---------------------------------------------------------------- bureau : indices du code
+  updateOffice(dt) {
+    const L = this.level; const p = this.player; const ms = this.def.mission;
+    if (!L.clues || !ms || p.isDead) return;
+    for (const cl of L.clues) {
+      if (cl.got) continue;
+      if (overlaps(p.bounds(), { left: cl.x - 26, right: cl.x + 26, top: cl.y - 30, bottom: cl.y + 30 })) {
+        cl.got = true; this.missionCount++; this.score += 100;
+        this.audio.playCoin();
+        const shown = L.clues.map((q) => (q.got ? q.digit : '_')).join(' ');
+        this.floatingTexts.push(new FloatingText(cl.x - 60, cl.y - 40, `🔢 CHIFFRE ${cl.digit} — CODE : ${shown}`, '#FFEB3B'));
+        for (let i = 0; i < 10; i++) this.particles.push(new Particle(cl.x, cl.y, Math.random() * 160 - 80, -Math.random() * 140, '#FFEB3B', 0.7, 5));
+      }
+    }
   }
 
   // ---------------------------------------------------------------- hôpital : sauter sur le lit des patients

@@ -23,6 +23,9 @@ export const BgType = Object.freeze({
   SPA_BASIN: 'SPA_BASIN',
   HOSP_BED: 'HOSP_BED',
   PLAY_SLIDE: 'PLAY_SLIDE',
+  OFF_DESK: 'OFF_DESK',
+  OFF_CLOCK: 'OFF_CLOCK',
+  OFF_DOOR: 'OFF_DOOR',
   PLAY_POOL: 'PLAY_POOL',
   PLAY_FRAME: 'PLAY_FRAME',
   HOSP_DRIP: 'HOSP_DRIP',
@@ -64,7 +67,7 @@ function addArena(blocks, startTile, endTile, idBase) {
 
 export function makeBoss(kind, arena) {
   const mid = (arena.left + arena.right) / 2;
-  const hp = { sandman: 4, vampire: 4, cowship: 5, masseuse: 4, surgeon: 4, clown: 4 }[kind] ?? 3; // les derniers mondes : boss plus costauds
+  const hp = { sandman: 4, vampire: 4, cowship: 5, masseuse: 4, surgeon: 4, clown: 4, gamemaster: 4, pdg: 9 }[kind] ?? 3; // les derniers mondes : boss plus costauds
   const base = { kind, health: hp, maxHealth: hp, state: BossPigState.INTRO };
   switch (kind) {
     case 'bat': return new BossPig({ ...base, x: mid - 48, y: -100, width: 96, height: 56 });
@@ -77,6 +80,8 @@ export function makeBoss(kind, arena) {
     case 'vampire': return new BossPig({ ...base, x: arena.right - 120, y: GROUND_Y - 104, width: 66, height: 104 });
     case 'cowship': return new BossPig({ ...base, x: mid - 70, y: -100, width: 140, height: 70 });
     case 'masseuse': return new BossPig({ ...base, x: arena.right - 110, y: GROUND_Y - 112, width: 74, height: 112 });
+    case 'gamemaster': return new BossPig({ ...base, x: arena.right - 110, y: GROUND_Y - 110, width: 66, height: 110 });
+    case 'pdg': return new BossPig({ ...base, x: arena.right - 170, y: GROUND_Y - 190, width: 130, height: 190 });
     case 'clown': return new BossPig({ ...base, x: arena.right - 120, y: GROUND_Y - 120, width: 80, height: 120 });
     case 'surgeon': return new BossPig({ ...base, x: arena.right - 110, y: GROUND_Y - 110, width: 70, height: 110 });
     default: return new BossPig({ x: 92 * TILE_SIZE, y: GROUND_Y - 66, health: 3, maxHealth: 3 });
@@ -170,7 +175,7 @@ export function generateWorld1_1() {
   }
 
   // Au-dessus du troisième trou
-  addBrick(68, 3);
+  // (brique à 68 retirée : elle était au-dessus d'un rocher, donc inaccessible)
   addPig(68 * TILE_SIZE + 6, GROUND_Y - 4.5 * TILE_SIZE);
 
   // 3. Arène du boss (tuiles 85 à 97)
@@ -536,7 +541,7 @@ export function generateWorldStreet() {
   addMystery(92, 3); addMystery(93, 3);
   addBrick(104, 3); addMystery(105, 3); addBrick(106, 3);
   // Klaxons en arc au-dessus des trottoirs
-  for (const mid of [24, 44, 68, 94]) {
+  for (const mid of [24, 44, 68, 98]) {
     for (let k = -1; k <= 1; k++) addPig((mid + k * 1.1) * TILE_SIZE - 16, GROUND_Y - (k === 0 ? 3.1 : 2.4) * TILE_SIZE);
   }
 
@@ -709,16 +714,14 @@ export function generateWorldBeach() {
 
   addMystery(7, 3); addBrick(8, 3); addMystery(9, 3);
   addPig(8 * TILE_SIZE + 6, GROUND_Y - 5 * TILE_SIZE);
-  for (const tx of [16, 17]) addBrick(tx, 3);
+  // (plus de briques au-dessus des trous : on ne pourrait pas les casser, et elles gêneraient le saut)
   addPig(16 * TILE_SIZE + 6, GROUND_Y - 4.6 * TILE_SIZE); addPig(17 * TILE_SIZE + 6, GROUND_Y - 4.6 * TILE_SIZE);
   for (let tx = 26; tx <= 30; tx++) addBrick(tx, 4);
   for (const tx of [27, 29]) addPig(tx * TILE_SIZE + 6, GROUND_Y - 5.5 * TILE_SIZE);
-  for (const tx of [39, 40, 41]) addBrick(tx, 3);
   addPig(40 * TILE_SIZE + 6, GROUND_Y - 4.6 * TILE_SIZE);
   addMystery(50, 3); addMystery(51, 3);
   for (let tx = 70; tx <= 74; tx++) addBrick(tx, 4);
   for (const tx of [71, 73]) addPig(tx * TILE_SIZE + 6, GROUND_Y - 5.5 * TILE_SIZE);
-  for (const tx of [85, 86, 87]) addBrick(tx, 3);
   addMystery(96, 3); addBrick(97, 3); addMystery(98, 3);
   addBrick(108, 3); addMystery(109, 3); addBrick(110, 3);
   for (const [a, b] of holes) {
@@ -804,7 +807,7 @@ export function generateWorldSpace() {
   // Cristaux flottants au milieu des plus grands vides (marchepieds)
   for (const [a, b] of [[21, 25], [47, 51], [73, 77], [94, 98], [113, 117]]) {
     const mid = Math.floor((a + b) / 2);
-    addBrick(mid, 2);
+    blocks.push(new Block({ id: blockId++, x: mid * TILE_SIZE, y: GROUND_Y - 2 * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND })); // astéroïde flottant : indestructible
   }
   // Cochons en arc au-dessus du vide
   for (const [a, b] of holes) {
@@ -1053,7 +1056,50 @@ export function generateWorldPlay() {
   });
 }
 
-export const LEVEL_ORDER = ['prairie', 'nuit', 'rue', 'maison', 'plage', 'espace', 'volcan', 'reves', 'cimetiere', 'vaches', 'parc', 'soins', 'hopital'];
+/** Niveau 14 — Le Bureau (escape game) : trouver les 4 chiffres du code, un par salle. */
+export function generateWorldOffice() {
+  return buildThemedLevel({
+    levelNumber: 'bureau', bossKind: 'gamemaster',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 30, GROUND_Y, BgType.OFF_DESK), bg(x + 190, 120, BgType.OFF_CLOCK), bg(x + 280, GROUND_Y, BgType.OFF_DOOR), bg(x + 150, GROUND_Y, BgType.OFF_DESK));
+    },
+    content: (k) => {
+      for (const t of [12, 26, 36, 50, 62, 73, 82]) k.rock(t);
+      k.mystery(14, 3, 'grow'); k.brick(15, 3); k.brick(16, 3); k.coinRow(14, 16, 4.7);
+      k.brick(29, 4); k.mystery(30, 4, 'boots'); k.brick(31, 4); k.coinRow(29, 31, 5.7);
+      k.brick(41, 3); k.mystery(42, 3, 'star'); k.brick(43, 3); k.coinRow(41, 43, 4.7);
+      k.brick(55, 4); k.mystery(56, 4, 'life'); k.brick(57, 4); k.coinRow(55, 57, 5.7);
+      k.brick(67, 3); k.mystery(68, 3, 'grow'); k.brick(69, 3); k.coinRow(67, 69, 4.7);
+      k.brick(77, 4); k.brick(78, 4); k.coinRow(77, 78, 5.7);
+      for (const t of [17, 33, 47, 64, 79]) k.walker(t, 'suit', 85);
+      for (const t of [22, 39, 58, 71]) k.hopper(t, 'intern');
+      for (const t of [20, 45, 62]) k.flyer(t, 'camera', 105);
+      return { springs: [], rockSkin: 'cone' };
+    },
+  });
+}
+
+/** Niveau 15 — Le bureau du PDG : le méga boss final, dans une salle courte. */
+export function generateWorldCeo() {
+  return buildThemedLevel({
+    levelNumber: 'pdg', bossKind: 'pdg',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 30, GROUND_Y, BgType.OFF_DESK), bg(x + 190, 120, BgType.OFF_CLOCK), bg(x + 300, GROUND_Y, BgType.OFF_DOOR));
+    },
+    content: (k) => {
+      for (const t of [14, 30, 46, 62]) k.rock(t);
+      k.mystery(18, 3, 'grow'); k.brick(19, 3); k.brick(20, 3); k.coinRow(18, 20, 4.7);
+      k.brick(36, 4); k.mystery(37, 4, 'star'); k.brick(38, 4); k.coinRow(36, 38, 5.7);
+      k.brick(52, 3); k.mystery(53, 3, 'life'); k.brick(54, 3); k.coinRow(52, 54, 4.7);
+      k.brick(68, 4); k.mystery(69, 4, 'boots'); k.brick(70, 4); k.coinRow(68, 70, 5.7);
+      for (const t of [24, 42, 58, 74]) k.walker(t, 'suit', 85);
+      for (const t of [28, 66]) k.hopper(t, 'intern');
+      return { springs: [], rockSkin: 'cone' };
+    },
+  });
+}
+
+export const LEVEL_ORDER = ['prairie', 'nuit', 'rue', 'maison', 'plage', 'espace', 'volcan', 'reves', 'cimetiere', 'vaches', 'parc', 'soins', 'hopital', 'bureau', 'pdg'];
 export const LEVEL_DEFS = {
   prairie: {
     id: 'prairie', icon: '✨', name: 'La Prairie', look: 'day', generate: generateWorld1_1, flagRule: null, coinGate: 70, coinName: 'lucioles',
@@ -1126,6 +1172,21 @@ export const LEVEL_DEFS = {
     singleJump: false, crossFire: false, resetLives: true,
     announce: '🎪 PARC À BALLES : REBONDIS SUR 6 TRAMPOLINES !',
     announceTime: 5, announceBig: true,
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  bureau: {
+    id: 'bureau', icon: '🔐', name: "L'Escape game", look: 'office', generate: generateWorldOffice, flagRule: null,
+    mission: { need: 4, name: 'chiffres du code', reject: 'La porte est verrouillée : il manque des chiffres du code' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '🔐 ESCAPE GAME : TROUVE LES 4 CHIFFRES DU CODE !',
+    announceTime: 5, announceBig: true,
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  pdg: {
+    id: 'pdg', icon: '👔', name: 'Le Bureau du PDG', look: 'office', generate: generateWorldCeo, flagRule: null, noStretch: true,
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '👔 MÉGA BOSS FINAL : LE PDG GÉANT !',
+    announceTime: 4, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
   soins: {
@@ -1286,14 +1347,14 @@ export function stretchLevel(L, id) {
 const HIDDEN_ITEMS = {
   prairie: ['🍀', 'trèfle à quatre feuilles'], nuit: ['💿', 'disque d\'or'], rue: ['🎫', 'ticket doré'],
   maison: ['🔑', 'clé de la porte'], plage: ['🦪', 'perle'], espace: ['🔋', 'pile d\'énergie'],
-  volcan: ['💎', 'rubis'], reves: ['🧸', 'doudou'], cimetiere: ['🪦', 'médaillon'], vaches: ['🔔', 'clochette'], parc: ['🎈', 'ballon doré'], soins: ['💅', 'vernis doré'], hopital: ['🩺', 'stéthoscope doré'],
+  volcan: ['💎', 'rubis'], reves: ['🧸', 'doudou'], cimetiere: ['🪦', 'médaillon'], vaches: ['🔔', 'clochette'], parc: ['🎈', 'ballon doré'], soins: ['💅', 'vernis doré'], hopital: ['🩺', 'stéthoscope doré'], bureau: ['🪪', 'badge du directeur'], pdg: ['🏆', 'trophée doré'],
 };
 for (const [id, [icon, name]] of Object.entries(HIDDEN_ITEMS)) if (LEVEL_DEFS[id]) LEVEL_DEFS[id].hidden = { icon, name };
 
 for (const def of Object.values(LEVEL_DEFS)) {
   const raw = def.generate;
   def.rawGenerate = raw; // version courte, pour les tests
-  def.generate = () => { const L = stretchLevel(raw(), def.id); return def.post ? def.post(L) : L; };
+  def.generate = () => { const L0 = raw(); const L = def.noStretch ? L0 : stretchLevel(L0, def.id); return def.post ? def.post(L) : L; };
 }
 // La rue : 3 feux tricolores posés après l'allongement (sinon ils seraient recopiés), hors des zones de circulation
 LEVEL_DEFS.rue.post = (L) => {
@@ -1464,6 +1525,34 @@ LEVEL_DEFS.parc.post = (L) => {
 
   L.cars = []; L.poles = [];
   L.trafficZones = [{ from: 8, to: Math.floor(L.arena.left / T) - 8, interval: 6.5, speed: 110, timer: 3, kind: 'bigball' }];
+  return L;
+};
+
+// Le bureau : 4 indices (un chiffre chacun) gardés par des lasers qui clignotent en rythme
+LEVEL_DEFS.bureau.post = (L) => {
+  const T = TILE_SIZE;
+  const solid = L.blocks.filter((b) => b.type !== BlockType.GROUND && b.y + b.height > GROUND_Y - 2 * T + 2);
+  const used = [];
+  const lim = L.arena.left / T - 6;
+  const clear = (t, m, gap) => t > 4 && t < lim - 4 && !solid.some((b) => b.x / T > t - m && b.x / T < t + m + 0.2) && !used.some((u) => Math.abs(u - t) < gap);
+  const nearest = (t, gap = 4) => { for (const m of [3.2, 2.2, 1.5]) for (let d = 0; d < 16; d++) { if (clear(t + d, m, gap)) return t + d; if (clear(t - d, m, gap)) return t - d; } return null; };
+  const put = (t, gap) => { const c = nearest(t, gap); if (c !== null) used.push(c); return c; };
+
+  // code secret tiré au sort à chaque partie ; un indice par salle (4 salles)
+  L.code = [0, 1, 2, 3].map(() => Math.floor(Math.random() * 10));
+  L.clues = [0.2, 0.4, 0.62, 0.84].map((f, i) => {
+    const t = put(Math.round(lim * f), 8) ?? Math.round(lim * f);
+    return { id: i + 1, x: t * T + 20, y: GROUND_Y - 120, digit: L.code[i], got: false };
+  });
+  L.enemies = L.enemies.filter((n) => !L.clues.some((c) => Math.abs(n.x - c.x) < 4 * T));
+
+  // lasers : un faisceau vertical qui s'allume en rythme (alerte avant) ; à enjamber d'un saut
+  L.steams = [];
+  const laserTiles = []; for (let t = 11; t < lim; t += 14) laserTiles.push(put(t, 4));
+  laserTiles.filter((t) => t !== null).forEach((t, i) => L.steams.push({ id: i + 1, kind: 'laser', x: t * T + 12, w: 16, h: 105, period: 4.4, off: i * 0.9 }));
+
+  L.springs = []; L.springSkin = 'bed';
+  L.cars = []; L.poles = []; L.trafficZones = [];
   return L;
 };
 

@@ -34,6 +34,9 @@ export const TRACKS = [
   { id: 'ferme-ovni', name: 'La ferme décolle', style: 'Country spatial', world: 'vaches', bpm: 118, root: 55, mode: 'mixo', prog: [0, 5, 0, 7], lead: 'saw', bass: 'octave', drums: 'rock', arp: 1, seed: 103 },
   { id: 'parc-pop', name: 'Parc à balles', style: 'Chiptune sautillant', world: 'parc', bpm: 144, root: 62, mode: 'major', prog: [0, 7, 5, 7], lead: 'pulse25', bass: 'octave', drums: 'polka', arp: 1, seed: 131 },
   { id: 'toboggan-fun', name: 'Toboggan !', style: 'Pop de récré', world: 'parc', bpm: 128, root: 60, mode: 'major', prog: [0, 5, 7, 9], lead: 'tri', bass: 'oompah', drums: 'rock', arp: 0, seed: 137 },
+  { id: 'open-space', name: 'Open space', style: 'Funk corporate', world: 'bureau', bpm: 108, root: 55, mode: 'dorian', prog: [0, 5, 3, 7], lead: 'pulse50', bass: 'funk', drums: 'funk', arp: 0, seed: 139 },
+  { id: 'escape-tension', name: 'Escape game', style: 'Tension qui monte', world: 'bureau', bpm: 124, root: 50, mode: 'phryg', prog: [0, 1, 0, 6], lead: 'saw', bass: 'drive', drums: 'four', arp: 2, seed: 149 },
+  { id: 'pdg-final', name: 'Le PDG', style: 'Méga boss final', world: 'pdg', bpm: 172, root: 48, mode: 'phryg', prog: [0, 1, 6, 5], lead: 'saw', bass: 'drive', drums: 'rock', arp: 1, seed: 151 },
   { id: 'spa-zen', name: 'Spa zen', style: 'Bien-être flottant', world: 'soins', bpm: 78, root: 60, mode: 'major', prog: [0, 5, 9, 7], lead: 'sine', bass: 'sustain', drums: 'none', arp: 2, seed: 107 },
   { id: 'hammam-groove', name: 'Hammam groove', style: 'Lounge vapeur', world: 'soins', bpm: 96, root: 57, mode: 'dorian', prog: [0, 5, 3, 7], lead: 'tri', bass: 'bossa', drums: 'bossa', arp: 1, seed: 109 },
   { id: 'urgences-funk', name: 'Urgences !', style: 'Funk de couloir', world: 'hopital', bpm: 118, root: 55, mode: 'mixo', prog: [0, 5, 0, 7], lead: 'pulse50', bass: 'funk', drums: 'funk', arp: 0, seed: 113 },
@@ -42,7 +45,7 @@ export const TRACKS = [
 ];
 
 export const WORLD_LABELS = {
-  prairie: 'Prairie', nuit: 'Nuit', rue: 'Rue', maison: 'Maison', plage: 'Plage', espace: 'Espace', volcan: 'Volcan', reves: 'Rêves', cimetiere: 'Cimetière', vaches: 'Vaches', parc: 'Parc à balles', soins: 'Centre de soins', hopital: 'Hôpital', boss: 'Boss',
+  prairie: 'Prairie', nuit: 'Nuit', rue: 'Rue', maison: 'Maison', plage: 'Plage', espace: 'Espace', volcan: 'Volcan', reves: 'Rêves', cimetiere: 'Cimetière', vaches: 'Vaches', parc: 'Parc à balles', soins: 'Centre de soins', hopital: 'Hôpital', bureau: 'Escape game', pdg: 'PDG', boss: 'Boss',
 };
 
 export function defaultTrackFor(world) {

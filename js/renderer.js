@@ -165,6 +165,9 @@ THEMES.hospital = { ...THEMES.spa, ground: 'hosp', skyTop: '#EEF3F5', skyBot: '#
 THEMES.playpark = { ...THEMES.spa, ground: 'foam', skyTop: '#FFF3C4', skyBot: '#FFE0B2',
   soil: '#FF8A65', soilDark: '#D84315', grass: '#FFEE58', grassDark: '#F9A825',
   wall: '#FFE082', wallDark: '#FFA000', trim: '#FFF8E1', pennant: '#7C4DFF' };
+THEMES.office = { ...THEMES.spa, ground: 'office', skyTop: '#CFD8DC', skyBot: '#ECEFF1',
+  soil: '#78909C', soilDark: '#455A64', grass: '#B0BEC5', grassDark: '#78909C',
+  wall: '#B0BEC5', wallDark: '#546E7A', trim: '#ECEFF1', pennant: '#FFC107' };
 let T = THEMES.day;
 
 // Aperçu : ajoute ?look=night (ou day, volcano) à l'adresse pour voir un autre thème sur n'importe quel niveau.
@@ -316,6 +319,7 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   if (level.steams) drawSteams(level, camX, viewW);
   if (level.patients) drawPatients(level, camX, viewW);
   if (level.slides) drawSlides(level, camX, viewW);
+  if (level.clues) drawClues(level, camX, viewW);
 
   for (const sh of level.sharks || []) {
     if (sh.state === 'swim') drawSharkFin(sh, camX, level.groundY);
@@ -785,12 +789,12 @@ function drawSea(viewW, groundY, camX) {
 // papier peint (maison)
 function drawWallpaper(viewW, viewH, camX) {
   const sp = 64;
-  const spa = T.ground === 'spa'; const hosp = T.ground === 'hosp'; const foam = T.ground === 'foam';
+  const spa = T.ground === 'spa'; const hosp = T.ground === 'hosp'; const foam = T.ground === 'foam'; const office = T.ground === 'office';
   c.globalAlpha = 0.28;
-  for (let x = -(((camX * 0.6) % (sp * 2)) + sp * 2); x < viewW + sp; x += sp * 2) fillR(foam ? '#FFD54F' : hosp ? '#B0D8C8' : spa ? '#7FD3CC' : '#E8B98A', x, 0, sp, viewH);
+  for (let x = -(((camX * 0.6) % (sp * 2)) + sp * 2); x < viewW + sp; x += sp * 2) fillR(office ? '#90A4AE' : foam ? '#FFD54F' : hosp ? '#B0D8C8' : spa ? '#7FD3CC' : '#E8B98A', x, 0, sp, viewH);
   c.globalAlpha = 1;
-  fillR(foam ? '#7E57C2' : hosp ? '#90A4AE' : spa ? '#6FB9BF' : '#B87B44', 0, 330, viewW, 30);
-  fillR(foam ? '#B39DDB' : hosp ? '#ECEFF1' : spa ? '#DFF6F4' : '#E7C79B', 0, 326, viewW, 5);
+  fillR(office ? '#37474F' : foam ? '#7E57C2' : hosp ? '#90A4AE' : spa ? '#6FB9BF' : '#B87B44', 0, 330, viewW, 30);
+  fillR(office ? '#607D8B' : foam ? '#B39DDB' : hosp ? '#ECEFF1' : spa ? '#DFF6F4' : '#E7C79B', 0, 326, viewW, 5);
 }
 
 function drawHoleVoid(x0, x1, groundY, water) {
@@ -1026,7 +1030,7 @@ function drawBackground(elements, camX, viewW) {
       case BgType.UMBRELLA:
       case BgType.SANDCASTLE: parallax = 0.7; break;
       case BgType.PILLOWHILL: parallax = 0.5; break;
-      case BgType.BARN: case BgType.SPA_PLANT: case BgType.SPA_SAUNA: case BgType.SPA_TOWELS: case BgType.SPA_BASIN: case BgType.HOSP_BED: case BgType.HOSP_DRIP: case BgType.HOSP_SIGN: case BgType.PLAY_SLIDE: case BgType.PLAY_POOL: case BgType.PLAY_FRAME: parallax = 0.7; break;
+      case BgType.BARN: case BgType.SPA_PLANT: case BgType.SPA_SAUNA: case BgType.SPA_TOWELS: case BgType.SPA_BASIN: case BgType.HOSP_BED: case BgType.HOSP_DRIP: case BgType.HOSP_SIGN: case BgType.PLAY_SLIDE: case BgType.PLAY_POOL: case BgType.PLAY_FRAME: case BgType.OFF_DESK: case BgType.OFF_CLOCK: case BgType.OFF_DOOR: parallax = 0.7; break;
       case BgType.PLANET: parallax = 0.18; break;
       case BgType.RINGPLANET: parallax = 0.28; break;
       case BgType.ASTEROID: parallax = 0.5; break;
@@ -1037,6 +1041,7 @@ function drawBackground(elements, camX, viewW) {
     switch (el.type) {
       case BgType.TOMB: case BgType.DEADTREE: drawGraveDecor(rx, el.y, el.type); break;
       case BgType.BARN: case BgType.HAYSTACK: drawFarmDecor(rx, el.y, el.type); break;
+      case BgType.OFF_DESK: case BgType.OFF_CLOCK: case BgType.OFF_DOOR: drawOfficeDecor(rx, el.y, el.type); break;
       case BgType.PLAY_SLIDE: case BgType.PLAY_POOL: case BgType.PLAY_FRAME: drawPlayDecor(rx, el.y, el.type); break;
       case BgType.HOSP_BED: case BgType.HOSP_DRIP: case BgType.HOSP_SIGN: drawHospDecor(rx, el.y, el.type); break;
       case BgType.SPA_PLANT: case BgType.SPA_SAUNA: case BgType.SPA_TOWELS: case BgType.SPA_BASIN: drawSpaDecor(rx, el.y, el.type); break;
@@ -1174,6 +1179,9 @@ function drawBlock(block, camX) {
           line(T.soilDark, rx + w - 1, ry, rx + w - 1, ry + h, 1.5);
           if (Math.floor(block.x / TILE_SIZE) % 3 === 0) line(T.grassDark, rx + 4, ry + 4, rx + 18, ry + 4, 1.5);
           line(T.soilDark, rx, ry + 22, rx + w, ry + 22, 1);
+        } else if (T.ground === 'office') {
+          line(T.soilDark, rx + w - 1, ry, rx + w - 1, ry + h, 1.5); line(T.soilDark, rx, ry + 20, rx + w, ry + 20, 1);
+          if (Math.floor(block.x / TILE_SIZE) % 2 === 0) fillR('rgba(255,255,255,0.18)', rx, ry, w, 12);
         } else if (T.ground === 'foam') {
           const k = Math.floor(block.x / TILE_SIZE) % 4; const cols = ['#EF5350', '#FFEE58', '#42A5F5', '#66BB6A'];
           fillR(cols[k], rx, ry, w, 12); line('rgba(0,0,0,0.25)', rx + w - 1, ry, rx + w - 1, ry + h, 1.5); line('rgba(0,0,0,0.2)', rx, ry + 22, rx + w, ry + 22, 1);
@@ -1504,6 +1512,9 @@ function drawEnemy(enemy, camX) {
     return;
   }
 
+  if (enemy.skin === 'suit') { drawSuit(enemy, camX); return; }
+  if (enemy.skin === 'intern') { drawIntern(enemy, camX); return; }
+  if (enemy.skin === 'camera') { drawCamera(enemy, camX); return; }
   if (enemy.skin === 'kidrun') { drawKidRun(enemy, camX); return; }
   if (enemy.skin === 'ballmon') { drawBallMon(enemy, camX); return; }
   if (enemy.skin === 'balloon') { drawBalloonEnemy(enemy, camX); return; }
@@ -2527,7 +2538,7 @@ function drawPowerHud(engine, viewW) {
 const BOSS_NAMES = {
   pig: 'LE GRAND COCHON', bat: 'COMTE CHAUVE-SOURIS', lamp: 'CANDÉLABRE GÉANT', cat: 'CHAT GÉANT',
   shark: 'REQUIN-ROI', alien: 'CYCLOPE GALACTIQUE', dragon: 'DRAGON DE LAVE',
-  sandman: 'MARCHAND DE SABLE', vampire: 'COMTE VAMPIRE', cowship: 'VACHE-SOUCOUPE', masseuse: 'CHEFFE MASSEUSE', surgeon: 'CHIRURGIEN FOU', clown: 'ROI DES BALLES',
+  sandman: 'MARCHAND DE SABLE', vampire: 'COMTE VAMPIRE', cowship: 'VACHE-SOUCOUPE', masseuse: 'CHEFFE MASSEUSE', surgeon: 'CHIRURGIEN FOU', clown: 'ROI DES BALLES', gamemaster: 'MAÎTRE DU JEU', pdg: 'LE PDG GÉANT',
 };
 
 function drawBossBar(boss, camX, viewW, arena) {
@@ -2538,8 +2549,9 @@ function drawBossBar(boss, camX, viewW, arena) {
   fillRR('rgba(42,13,27,0.87)', hudX, hudY, hudW, hudH, 8);
   strokeRR('#FF1744', hudX, hudY, hudW, hudH, 8, 2);
   text((boss.kind === 'bat' && curLevel && curLevel.rave) ? 'DJ CHAUVE-SOURIS' : (BOSS_NAMES[boss.kind] || 'BOSS'), hudX + 12, hudY + 11, '#FFD700', 12);
-  for (let i = 1; i <= boss.maxHealth; i++) {
-    circ(i <= boss.health ? '#FF1744' : 'rgba(102,102,102,0.4)', 7, hudX + hudW - 76 + (i - 1) * 22, hudY + 18);
+  const mh = boss.maxHealth; const sp = mh > 5 ? 14 : 22; const dr = mh > 5 ? 5 : 7;
+  for (let i = 1; i <= mh; i++) {
+    circ(i <= boss.health ? '#FF1744' : 'rgba(102,102,102,0.4)', dr, hudX + hudW - 14 - (mh - i) * sp, hudY + 18);
   }
 }
 
@@ -2829,6 +2841,8 @@ function drawBossKind(boss, camX, viewW) {
     case 'masseuse': drawMasseuse(boss, rx, ry, w, h); break;
     case 'surgeon': drawSurgeon(boss, rx, ry, w, h); break;
     case 'clown': drawClown(boss, rx, ry, w, h); break;
+    case 'gamemaster': drawGameMaster(boss, rx, ry, w, h); break;
+    case 'pdg': drawPdg(boss, rx, ry, w, h); break;
     default: break;
   }
   c.restore();
@@ -2931,6 +2945,24 @@ function drawBossProjectile(bp, camX) {
         line('#9AA3AD', rx, bp.y, rx + Math.cos(a) * (r * 1.5), bp.y + Math.sin(a) * (r * 1.5), 2.4);
       }
       circ('#B8C0C8', r, rx, bp.y); circ('#8A939D', r * 0.5, rx + 2, bp.y + 2);
+      break;
+    case 'padlock':
+      glow(rx, bp.y, r * 2.4, '#FFD54F', 0.4);
+      fillRR('#FFC107', rx - 9, bp.y - 4, 18, 14, 3); strokeRR('#8A5A00', rx - 9, bp.y - 4, 18, 14, 3, 1.6);
+      c.beginPath(); c.arc(rx, bp.y - 4, 6, Math.PI, 0); c.strokeStyle = '#8A5A00'; c.lineWidth = 2.6; c.stroke(); circ('#5D4037', 2, rx, bp.y + 3);
+      break;
+    case 'mug':
+      c.save(); c.translate(rx, bp.y); c.rotate(performance.now() / 110 + bp.x * 0.05);
+      fillRR('#FFFFFF', -8, -8, 16, 16, 3); strokeRR('#546E7A', -8, -8, 16, 16, 3, 1.6); fillR('#6D4C41', -6, -6, 12, 4); circS('#546E7A', 4, 10, 0, 1.8);
+      c.restore();
+      break;
+    case 'plane':
+      c.save(); c.translate(rx, bp.y); c.rotate(Math.atan2(bp.vy, bp.vx));
+      polyFill('#FFFFFF', [[-12, -7], [14, 0], [-12, 7], [-6, 0]]); polyStroke('#78909C', [[-12, -7], [14, 0], [-12, 7], [-6, 0]], 1.6);
+      c.restore();
+      break;
+    case 'wave':
+      glow(rx, bp.y, r * 3, '#FF5252', 0.45); polyFill('#FF5252', [[rx - 14, bp.y + 12], [rx, bp.y - 20], [rx + 14, bp.y + 12]]); polyFill('#FFEB3B', [[rx - 7, bp.y + 12], [rx, bp.y - 8], [rx + 7, bp.y + 12]]);
       break;
     case 'ball': {
       const cols = ['#EF5350', '#42A5F5', '#FFEE58', '#66BB6A']; const col = cols[Math.abs(Math.floor(bp.x / 40)) % 4];
@@ -3478,6 +3510,16 @@ function drawSpaClouds(level, camX, viewW) {
 function drawSteams(level, camX, viewW) {
   for (const st of level.steams) {
     const rx = st.x - camX; if (rx < -140 || rx > viewW + 140) continue;
+    if (st.kind === 'laser') {
+      const on = st.phase === 'burst'; const warn = st.phase === 'warn';
+      const bx = rx + st.w / 2;
+      fillRR('#546E7A', bx - 9, GROUND_Y_REF - 10, 18, 10, 3); fillRR('#546E7A', bx - 9, GROUND_Y_REF - st.h - 6, 18, 10, 3);
+      circ(on ? '#FF1744' : warn ? '#FFB300' : '#7F0000', 4, bx, GROUND_Y_REF - 5); circ(on ? '#FF1744' : warn ? '#FFB300' : '#7F0000', 4, bx, GROUND_Y_REF - st.h - 1);
+      if (on) { glow(bx, GROUND_Y_REF - st.h / 2, 60, '#FF1744', 0.4); fillR('rgba(255,23,68,0.5)', bx - 7, GROUND_Y_REF - st.h, 14, st.h - 6); fillR('#FFFFFF', bx - 2, GROUND_Y_REF - st.h, 4, st.h - 6); }
+      else if (warn) { c.globalAlpha = Math.sin(performance.now() / 50) > 0 ? 0.7 : 0.2; fillR('#FFB300', bx - 1.5, GROUND_Y_REF - st.h, 3, st.h - 6); c.globalAlpha = 1; }
+      else { c.globalAlpha = 0.18; fillR('#FF5252', bx - 1, GROUND_Y_REF - st.h, 2, st.h - 6); c.globalAlpha = 1; }
+      continue;
+    }
     if (st.kind === 'alarm') {
       const hot = st.phase === 'burst'; const warn = st.phase === 'warn';
       fillRR('#CFD8DC', rx + st.w / 2 - 16, GROUND_Y_REF - 12, 32, 12, 4); strokeRR('#546E7A', rx + st.w / 2 - 16, GROUND_Y_REF - 12, 32, 12, 4, 1.8);
@@ -3858,5 +3900,126 @@ function drawClown(boss, rx, ry, w, h) {
   if (dizzy) { text('@', rx + w / 2 - 8, ry + 26, '#1B1B1B', 14, 'center'); text('@', rx + w / 2 + 9, ry + 26, '#1B1B1B', 14, 'center'); }
   else { circ('#1B1B1B', 2.6, rx + w / 2 - 9, ry + 24); circ('#1B1B1B', 2.6, rx + w / 2 + 9, ry + 24); }
   line('#C62828', rx + w / 2 - 10, ry + 40, rx + w / 2 + 10, ry + 38, 3);
+  c.restore();
+}
+
+
+// ================================================================ monde 14 : le bureau (escape game) et le PDG
+function drawOfficeDecor(x, y, type) {
+  if (type === BgType.OFF_DESK) {
+    fillRR('#8D6E63', x, y - 42, 96, 8, 3); fillR('#6D4C41', x + 6, y - 34, 6, 34); fillR('#6D4C41', x + 84, y - 34, 6, 34);
+    fillRR('#37474F', x + 18, y - 76, 38, 30, 4); fillR('#4FC3F7', x + 22, y - 72, 30, 21); fillR('#37474F', x + 34, y - 46, 6, 6);
+    fillRR('#FFFFFF', x + 66, y - 52, 14, 10, 2); fillRR('#FFEB3B', x + 62, y - 62, 10, 10, 1);
+  } else if (type === BgType.OFF_CLOCK) {
+    const t = performance.now() / 1000;
+    circ('#FFFFFF', 30, x, y); circS('#37474F', 30, x, y, 4);
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; line('#37474F', x + Math.cos(a) * 24, y + Math.sin(a) * 24, x + Math.cos(a) * 28, y + Math.sin(a) * 28, 2); }
+    line('#37474F', x, y, x + Math.cos(t * 0.5) * 16, y + Math.sin(t * 0.5) * 16, 3); line('#C62828', x, y, x + Math.cos(t * 3) * 24, y + Math.sin(t * 3) * 24, 1.6);
+  } else {
+    fillRR('#546E7A', x, y - 86, 56, 86, 4); strokeRR('#263238', x, y - 86, 56, 86, 4, 3);
+    fillRR('#FFC107', x + 18, y - 52, 20, 16, 3); c.beginPath(); c.arc(x + 28, y - 52, 7, Math.PI, 0); c.strokeStyle = '#8A5A00'; c.lineWidth = 3; c.stroke();
+    fillR('#263238', x + 62, y - 64, 14, 22); for (let k = 0; k < 6; k++) circ('#4FC3F7', 1.8, x + 66 + (k % 2) * 6, y - 60 + Math.floor(k / 2) * 6);
+  }
+}
+
+function drawClues(level, camX, viewW) {
+  const t = performance.now() / 1000;
+  for (const cl of level.clues) {
+    const rx = cl.x - camX; if (rx < -80 || rx > viewW + 80) continue;
+    const bob = Math.sin(t * 2.4 + cl.id) * 4;
+    if (cl.got) { c.globalAlpha = 0.35; }
+    else glow(rx, cl.y + bob, 40, '#FFEB3B', 0.4);
+    fillRR('#FFF59D', rx - 20, cl.y - 20 + bob, 40, 40, 4); strokeRR('#F9A825', rx - 20, cl.y - 20 + bob, 40, 40, 4, 2);
+    text(cl.got ? String(cl.digit) : '?', rx, cl.y - 7 + bob, '#E65100', 26, 'center');
+    c.globalAlpha = 1;
+  }
+  // le code en cours, en haut de l'écran
+  const shown = level.clues.map((q) => (q.got ? q.digit : '_')).join('  ');
+  fillRR('rgba(30,40,50,0.85)', viewW / 2 - 78, 100, 156, 24, 12); strokeRR('#FFC107', viewW / 2 - 78, 100, 156, 24, 12, 1.6);
+  text('🔐 ' + shown, viewW / 2, 105, '#FFEB3B', 14, 'center');
+}
+
+function drawSuit(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  const st = Math.sin(t * 8 + en.id) * 4;
+  line('#263238', rx + 14, ry + h - 10, rx + 14 + st, ry + h, 3.6); line('#263238', rx + w - 14, ry + h - 10, rx + w - 14 - st, ry + h, 3.6);
+  fillRR('#546E7A', rx + 6, ry + 14, w - 12, h - 24, 6); strokeRR('#263238', rx + 6, ry + 14, w - 12, h - 24, 6, 2);
+  polyFill('#E53935', [[rx + w / 2, ry + 16], [rx + w / 2 + 4, ry + 24], [rx + w / 2, ry + 36], [rx + w / 2 - 4, ry + 24]]);
+  fillRR('#6D4C41', rx + w - 6, ry + h - 22, 16, 12, 2); strokeRR('#3E2723', rx + w - 6, ry + h - 22, 16, 12, 2, 1.4); // mallette
+  circ('#FFCCBC', 9, rx + w / 2 + 2, ry + 8); line('#37474F', rx + w / 2 - 6, ry + 2, rx + w / 2 + 10, ry + 2, 3);
+  circ('#1B1B1B', 1.7, rx + w / 2 + 6, ry + 8); line('#C62828', rx + w / 2 + 2, ry + 13, rx + w / 2 + 8, ry + 12, 1.6);
+  c.restore();
+}
+
+function drawIntern(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  fillRR('#FFFFFF', rx + 5, ry + 10, w - 10, h - 10, 6); strokeRR('#546E7A', rx + 5, ry + 10, w - 10, h - 10, 6, 2); fillR('#42A5F5', rx + w / 2 - 2, ry + 12, 4, h - 14);
+  circ('#FFCCBC', 8, rx + w / 2, ry + 6); line('#6D4C41', rx + w / 2 - 7, ry - 1, rx + w / 2 + 7, ry - 1, 3);
+  circ('#1B1B1B', 1.6, rx + w / 2 + 4, ry + 6); circS('#1B1B1B', 3, rx + w / 2 + 4, ry + 14, 1.4);
+  fillRR('#FFFFFF', rx + w - 6, ry + 14, 12, 12, 2); strokeRR('#546E7A', rx + w - 6, ry + 14, 12, 12, 2, 1.4); fillR('#6D4C41', rx + w - 4, ry + 16 + Math.sin(t * 12), 8, 3); // tasse de café
+  c.restore();
+}
+
+function drawCamera(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const t = performance.now() / 1000;
+  const bob = Math.sin(t * 2 + en.id) * 3; const cx = rx + 22; const cy = ry + 14 + bob;
+  line('#546E7A', cx, cy - 14, cx, cy - 24, 3);
+  fillRR('#ECEFF1', cx - 20, cy - 10, 40, 22, 6); strokeRR('#37474F', cx - 20, cy - 10, 40, 22, 6, 2);
+  circ('#263238', 8, cx - 8, cy + 1); circ(Math.sin(t * 6) > 0 ? '#FF1744' : '#7F0000', 3, cx - 8, cy + 1); circ('#FFFFFF', 1.2, cx - 9, cy);
+  circ(Math.sin(t * 6) > 0 ? '#FF1744' : '#7F0000', 2, cx + 12, cy - 5);
+}
+
+function drawGameMaster(boss, rx, ry, w, h) {
+  c.globalAlpha = Math.max(0, Math.min(1, boss.alpha));
+  const t = performance.now() / 1000; const st = boss.state; const dizzy = st === 'DIZZY';
+  polyFill('#4A148C', [[rx + w / 2 - 12, ry + 20], [rx + w / 2 + 12, ry + 20], [rx + w + 4, ry + h], [rx - 4, ry + h]]); polyStroke('#1A0033', [[rx + w / 2 - 12, ry + 20], [rx + w / 2 + 12, ry + 20], [rx + w + 4, ry + h], [rx - 4, ry + h]], 2.4);
+  for (let k = 0; k < 3; k++) circ('#FFD54F', 2.4, rx + 14 + k * 18, ry + 50 + k * 10);
+  line('#4A148C', rx + 8, ry + 40, rx - 6, ry + 60 + Math.sin(t * 5) * 3, 7);
+  fillRR('#FFC107', rx - 16, ry + 54 + Math.sin(t * 5) * 3, 18, 14, 3); strokeRR('#8A5A00', rx - 16, ry + 54 + Math.sin(t * 5) * 3, 18, 14, 3, 1.6); // cadenas en main
+  c.beginPath(); c.arc(rx - 7, ry + 54 + Math.sin(t * 5) * 3, 6, Math.PI, 0); c.strokeStyle = '#8A5A00'; c.lineWidth = 2.6; c.stroke();
+  circ('#311B92', 22, rx + w / 2, ry + 18); circS('#1A0033', 22, rx + w / 2, ry + 18, 2); // capuche
+  oval('#000000', rx + w / 2 - 14, ry + 8, 28, 22);
+  if (dizzy) { text('@', rx + w / 2 - 6, ry + 14, '#FFD54F', 12, 'center'); text('@', rx + w / 2 + 8, ry + 14, '#FFD54F', 12, 'center'); }
+  else { circ('#FFEB3B', 3, rx + w / 2 - 6, ry + 18); circ('#FFEB3B', 3, rx + w / 2 + 6, ry + 18); glow(rx + w / 2, ry + 18, 16, '#FFEB3B', 0.3); }
+  text('?', rx + w / 2, ry - 10 - Math.sin(t * 4) * 3, '#FFD54F', 18, 'center');
+  c.globalAlpha = 1;
+}
+
+function drawPdg(boss, rx, ry, w, h) {
+  const t = performance.now() / 1000; const st = boss.state; const ph = boss.phaseNo || 1;
+  const rest = st === 'REST'; const dash = st === 'DASH'; const wind = st === 'WINDUP'; const thr = st === 'THROW'; const aim = st === 'AIM' || st === 'BEAM';
+  const sc = ph === 3 ? 1 + Math.sin(t * 6) * 0.03 : 1;
+  c.save();
+  c.translate(rx + w / 2, ry + h); c.scale(sc, sc); c.translate(-(rx + w / 2), -(ry + h));
+  if (dash) { c.translate(rx + w / 2, ry + h); c.rotate(-0.12); c.translate(-(rx + w / 2), -(ry + h)); }
+  if (rest) { c.translate(rx + w / 2, ry + h); c.rotate(0.1); c.translate(-(rx + w / 2), -(ry + h)); }
+  const sw = st === 'WALK' ? Math.sin(t * 7) * 6 : dash ? Math.sin(t * 28) * 8 : 0;
+  line('#1C2833', rx + 40, ry + h - 52, rx + 40 + sw, ry + h - 6, 12); line('#1C2833', rx + w - 40, ry + h - 52, rx + w - 40 - sw, ry + h - 6, 12);
+  fillRR('#000000', rx + 24 + sw, ry + h - 12, 36, 12, 5); fillRR('#000000', rx + w - 60 - sw, ry + h - 12, 36, 12, 5);
+  fillRR(ph === 3 ? '#4A0E0E' : '#2C3E50', rx + 10, ry + 62, w - 20, h - 114, 16); strokeRR('#0B1620', rx + 10, ry + 62, w - 20, h - 114, 16, 3);
+  fillR('#ECEFF1', rx + w / 2 - 12, ry + 64, 24, 36);
+  polyFill('#FFC107', [[rx + w / 2, ry + 66], [rx + w / 2 + 9, ry + 78], [rx + w / 2 + 5, ry + 128], [rx + w / 2, ry + 136], [rx + w / 2 - 5, ry + 128], [rx + w / 2 - 9, ry + 78]]); // cravate dorée
+  text('$', rx + w / 2, ry + 90, '#5D4037', 16, 'center');
+  // bras
+  const ay = thr ? ry + 40 + Math.sin(t * 16) * 8 : ry + 96;
+  line('#2C3E50', rx + 14, ry + 76, rx - 8, ay, 14); circ('#FFCCBC', 8, rx - 8, ay);
+  line('#2C3E50', rx + w - 14, ry + 76, rx + w + 8, ry + 104, 14); circ('#FFCCBC', 8, rx + w + 8, ry + 104);
+  if (thr) { fillRR('#FFFFFF', rx - 22, ay - 16, 16, 16, 3); strokeRR('#546E7A', rx - 22, ay - 16, 16, 16, 3, 1.6); }
+  if (ph >= 2) { line('#B0BEC5', rx - 8, ay, rx - 32, ay - 10, 4); circ(aim ? '#FF1744' : '#7F0000', 4, rx - 33, ay - 10); }
+  // tête
+  circ('#FFCCBC', 30, rx + w / 2, ry + 34); circS('#D7A98C', 30, rx + w / 2, ry + 34, 2);
+  fillRR('#B0BEC5', rx + w / 2 - 30, ry + 2, 60, 16, 8); // cheveux gris plaqués
+  const eyec = ph === 3 ? '#FF1744' : '#1B1B1B';
+  if (rest) { text('x', rx + w / 2 - 11, ry + 30, '#1B1B1B', 16, 'center'); text('x', rx + w / 2 + 11, ry + 30, '#1B1B1B', 16, 'center'); }
+  else { circ('#FFFFFF', 6, rx + w / 2 - 11, ry + 31); circ('#FFFFFF', 6, rx + w / 2 + 11, ry + 31); circ(eyec, 3, rx + w / 2 - 11, ry + 31); circ(eyec, 3, rx + w / 2 + 11, ry + 31);
+    line('#1B1B1B', rx + w / 2 - 19, ry + 20, rx + w / 2 - 4, ry + 26, 3); line('#1B1B1B', rx + w / 2 + 19, ry + 20, rx + w / 2 + 4, ry + 26, 3); }
+  if (rest) { oval('#C62828', rx + w / 2 - 10, ry + 46, 20, 14); for (let k = 0; k < 3; k++) { c.globalAlpha = 0.6; circ('#FFFFFF', 5 + k * 2, rx + w / 2 + 28 + k * 14, ry + 52 - k * 6); c.globalAlpha = 1; } } // il souffle
+  else line('#8D2A2A', rx + w / 2 - 12, ry + 52, rx + w / 2 + 12, ry + 52, 4);
+  if (ph === 3) for (let k = 0; k < 3; k++) { c.globalAlpha = 0.55; circ('#FFFFFF', 6, rx + w / 2 - 34 + k * 34, ry - 6 - ((t * 40 + k * 14) % 24)); c.globalAlpha = 1; } // la vapeur lui sort des oreilles
+  if (wind) text('!!!', rx + w / 2, ry - 22, '#FF1744', 24, 'center');
   c.restore();
 }

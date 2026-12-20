@@ -1,3 +1,20 @@
+## v2.15.1 — Correctifs plage / espace / rue
+
+- **Plage** : les briques posées au-dessus des trous d'eau sont supprimées (impossible de les casser, et elles coinçaient le héros). Les coquillages ne traversent plus aucune brique.
+- **Espace** : les marchepieds flottants au-dessus du vide sont maintenant des astéroïdes pleins (solides, indestructibles) au lieu de briques inaccessibles.
+- **Rue** : un arc de klaxons ne chevauche plus les blocs « ? ».
+- **Prairie** : une brique placée au-dessus d'un rocher (inatteignable) est retirée.
+- Les 15 mondes ont été audités : plus aucun bloc au-dessus d'un trou, plus aucune pièce dans un bloc.
+
+## v2.15.0 (20/12/2026) — Monde 14 : l'escape game, et le méga boss PDG (15)
+
+- **Nouvel ordre** : … Hôpital (13) → **L'Escape game (14)** → **Le Bureau du PDG (15)**.
+- **Monde 14, Escape game** 🔐 : mission **trouver les 4 chiffres du code** (un post-it par salle, à attraper en sautant ; le code est tiré au sort à chaque partie et s'affiche en haut). La porte du drapeau reste verrouillée sans les 4 chiffres. Lasers qui clignotent en rythme (alerte avant), cadres en costume, stagiaires au café qui bondissent, caméras de sécurité volantes. Objet caché 🪪 badge du directeur. **Boss de monde : le Maître du jeu** (disparaît, lance des cadenas, s'assoit pour réfléchir).
+- **Monde 15, Bureau du PDG** 👔 : le **méga boss final**, dans une salle courte (pas d'allongement). **Le PDG géant** a 9 points de vie et 3 phases. 1 « la réunion » : avions en papier et mugs de café ; 2 « la restructuration » : pointeur laser (faisceau bas à enjamber) ; 3 « la fusion » : il charge, fait trembler le sol (ondes au ras du sol à sauter) et la vapeur lui sort des oreilles. On ne peut lui sauter dessus que lorsqu'il souffle, essoufflé après chaque attaque. Objet caché 🏆 trophée doré. Musiques « Open space », « Escape game », « Le PDG ».
+- Pas encore faits : les portes à plaques de pression, les imprimantes qui crachent des feuilles, une scène de fin après le PDG.
+- Barre de boss : les points de vie se resserrent quand il y en a plus de 5.
+- Testé par script : niveaux jouables jusqu'au boss, 4 chiffres comptés, 90 combats de boss (15 mondes × 6 héros), Défi inclus. Pas encore testé à la main.
+
 ## v2.14.0 (20/12/2026) — Parc à balles (11) et Hôpital (13)
 
 - **Nouvel ordre** : … Vaches (10) → **Parc à balles (11)** → Centre de soins (12) → **Hôpital (13)**.
