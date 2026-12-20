@@ -66,6 +66,7 @@ const heroEntry = (p, id) => (p.heroes[id] ||= { best: 0, levels: {} });
  */
 export function recordLevel(heroId, stats) {
   const p = loadProgress();
+  const dev = isDevMode(); // mode test : on calcule les étoiles mais on ne sauvegarde rien
   const h = heroEntry(p, heroId);
   const lv = (h.levels[stats.level] ||= { stars: [false, false, false], score: 0 });
   const stars = computeStars(stats);
@@ -75,13 +76,13 @@ export function recordLevel(heroId, stats) {
   const record = stats.score > lv.score;
   if (record) lv.score = stats.score;
   if (stats.score > h.best) h.best = stats.score;
-  save(p);
+  if (!dev) save(p);
   return { stars, newStars, record, prevBest };
 }
 
 /** Enregistre un score même sans niveau fini (game over) pour le record du héros. */
 export function recordScore(heroId, score) {
-  if (score <= 0) return;
+  if (score <= 0 || isDevMode()) return;
   const p = loadProgress();
   const h = heroEntry(p, heroId);
   if (score > h.best) { h.best = score; save(p); }
@@ -99,7 +100,13 @@ export function heroSummary(p, heroId) {
 }
 
 /** Un niveau s'ouvre quand le précédent a été fini par n'importe quel héros. */
+// ------------------------------------------------------------------ mode test (pour essayer les mondes)
+const DEV_KEY = 'sebgame.dev.v1';
+export function isDevMode() { try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } }
+export function setDevMode(on) { try { if (on) localStorage.setItem(DEV_KEY, '1'); else localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } }
+
 export function isLevelUnlocked(p, id) {
+  if (isDevMode()) return true;
   const lv = levelInfo(id);
   if (!lv || !lv.requires) return true;
   return Object.values(p.heroes).some((h) => h.levels[lv.requires]);

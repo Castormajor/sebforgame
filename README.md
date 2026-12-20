@@ -1,3 +1,10 @@
+## v2.18.0 — Boss plus mobiles, mode test
+
+- **Requin-roi** : il nage en permanence d'un point à l'autre de l'arène (plus seulement vers toi) et jaillit là où il se trouve. Si tu restes planqué sur le mur ou en hauteur, il crache des boules de sable.
+- **Cyclope galactique** : il file sans arrêt d'un mur à l'autre, tire son laser, repart, retire, et ne s'étourdit qu'après deux tirs. Le combat dure environ deux fois plus longtemps.
+- **Briques trop basses** : les briques de la prairie (niveau 1) et du cimetière posées à 2 cases du sol, sous lesquelles on ne pouvait pas passer, sont remontées à 3 cases : on peut maintenant les casser par en dessous.
+- **Mode test** : 5 appuis rapides sur la ligne « Version … » du menu débloquent tous les mondes (la ligne affiche « MODE TEST »). En mode test, rien n'est sauvegardé (étoiles, records). 5 appuis de plus pour le quitter.
+
 ## v2.17.0 — Barre d'avancement
 
 - Un fin liseré jaune tout en haut de l'écran montre où tu es dans le monde (de gauche à droite). Il recule si tu reviens en arrière. Pas de chiffres, rien d'autre, il ne gêne pas la partie.

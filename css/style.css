@@ -405,3 +405,4 @@ a.btn { text-decoration: none; }
   display: block; height: 100%; width: 100%; transform-origin: left center; transform: scaleX(0);
   background: var(--yellow); border-right: 2px solid #fff;
 }
+#app-version { padding: 8px 16px; }

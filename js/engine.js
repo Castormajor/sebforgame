@@ -1648,7 +1648,8 @@ export class GameEngine {
         boss.vy = -600; boss.vx = boss.x + boss.width / 2 < (this.level.arena.left + this.level.arena.right) / 2 ? 220 : -220;
         boss.afterLand = 'HAIR'; set('LEAP'); break;
       case 'shark': boss.atk = 0; set('SINK'); break;
-      case 'alien': case 'vampire': case 'gamemaster': set('VANISH'); break;
+      case 'alien': boss.beams = 0; boss.wt = null; set('VANISH'); break;
+      case 'vampire': case 'gamemaster': set('VANISH'); break;
       case 'sandman': case 'cowship': set('ASCEND'); break;
       case 'masseuse': case 'surgeon': case 'clown': case 'pdg': set('WALK'); break;
       default: break;
@@ -1797,15 +1798,31 @@ export class GameEngine {
       case 'shark': {
         const full = boss.fullH;
         const setH = (hh) => { boss.curH = hh; boss.height = Math.max(1, hh); boss.y = GROUND_Y - hh; };
+        // joueur planqué sur le mur ou en hauteur : le requin crache des boules de sable
+        const camping = pcx > AR - 30 || (p.y + p.height) < GROUND_Y - 2.6 * TILE_SIZE;
+        boss.camp = camping ? (boss.camp || 0) + dt : Math.max(0, (boss.camp || 0) - dt * 2);
+        if (boss.camp > 1.6 && boss.state !== 'INTRO' && boss.state !== 'UP' && boss.state !== 'BURST') {
+          boss.camp = 0.6;
+          const sx = clamp(boss.fx, AL, AR); const sy = GROUND_Y - 40;
+          const ddx = pcx - sx; const ddy = (p.y + p.height / 2) - sy; const dd = Math.hypot(ddx, ddy) || 1;
+          this.bossShot(sx, sy, (ddx / dd) * 330, (ddy / dd) * 330, 'ball', { radius: 12, ground: true });
+          this.audio.playSplash();
+        }
         switch (boss.state) {
-          case 'INTRO': setH(0); boss.fx = mid; if (t >= 1.0) go('SWIM'); break;
+          case 'INTRO': setH(0); boss.fx = mid; boss.wt = null; if (t >= 1.0) go('SWIM'); break;
           case 'SWIM': {
             setH(0);
-            // plus il est blessé, plus l'aileron file vite
+            // il ne cesse de bouger : il choisit un point de l'arène (parfois près du joueur, souvent ailleurs)
+            if (boss.wt == null) {
+              boss.wt = this.grnd() < 0.4
+                ? clamp(pcx + (this.grnd() * 240 - 120), AL + 30, AR - 30)
+                : AL + 30 + this.grnd() * (AR - AL - 60);
+            }
             const spd = 250 + (boss.maxHealth - boss.health) * 45;
-            boss.fx = clamp(boss.fx + (Math.sign(pcx - boss.fx) || 1) * spd * dt, AL + 30, AR - 30);
+            const dxw = boss.wt - boss.fx;
+            boss.fx = clamp(boss.fx + Math.sign(dxw || 1) * Math.min(Math.abs(dxw), spd * dt), AL + 30, AR - 30);
             if (Math.random() < 0.6) this.particles.push(new Particle(boss.fx + (Math.random() * 30 - 15), GROUND_Y - 2, Math.random() * 60 - 30, -70 - Math.random() * 40, '#E8CF8A', 0.35, 4));
-            if (Math.abs(pcx - boss.fx) < 55 || t > 2.2) go('WARN');
+            if ((Math.abs(dxw) < 8 && t > 0.9) || t > 2.4) go('WARN');
             break;
           }
           case 'WARN': {
@@ -1841,7 +1858,7 @@ export class GameEngine {
             setH(Math.max(0, full * (1 - t / 0.35)));
             if (t >= 0.35) { setH(0); go('COOL'); }
             break;
-          case 'COOL': setH(0); if (t > 0.9) go('SWIM'); break;
+          case 'COOL': setH(0); boss.wt = null; if (t > 0.9) go('SWIM'); break;
           default: break;
         }
         break;
@@ -1849,7 +1866,22 @@ export class GameEngine {
       // ---- Cyclope galactique : se téléporte, charge son œil, balaie le sol d'un rayon, s'étourdit
       case 'alien': {
         switch (boss.state) {
-          case 'INTRO': face(); if (t >= 1.2) go('VANISH'); break;
+          case 'INTRO': face(); boss.alpha = 1; boss.beams = 0; boss.wt = null; if (t >= 1.2) go('ROAM'); break;
+          case 'ROAM': {
+            // il file d'un mur à l'autre, sans jamais s'arrêter longtemps
+            boss.alpha = 1;
+            if (boss.wt == null) {
+              const far = (boss.x + w / 2 < mid) ? 1 : -1; // va plutôt vers l'autre côté de l'arène
+              const lo = far > 0 ? mid : AL + 10; const hi = far > 0 ? AR - w - 10 : mid - w;
+              boss.wt = lo + this.grnd() * Math.max(10, hi - lo);
+            }
+            const spdA = 190 + (boss.maxHealth - boss.health) * 40;
+            const dxa = boss.wt - boss.x;
+            boss.x += Math.sign(dxa || 1) * Math.min(Math.abs(dxa), spdA * dt);
+            boss.isFacingLeft = dxa < 0;
+            if (Math.abs(dxa) < 6 || t > 3.0) { boss.wt = null; go('AIM'); }
+            break;
+          }
           case 'VANISH':
             boss.alpha = Math.max(0, 1 - t / 0.4);
             if (t >= 0.4) {
@@ -1863,8 +1895,8 @@ export class GameEngine {
               go('APPEAR');
             }
             break;
-          case 'APPEAR': boss.alpha = Math.min(1, t / 0.4); face(); if (t >= 0.4) go('AIM'); break;
-          case 'AIM': boss.alpha = 1; face(); if (t > 0.9) { this.audio.playFlameWhoosh(); go('BEAM'); } break;
+          case 'APPEAR': boss.alpha = Math.min(1, t / 0.4); face(); if (t >= 0.4) { boss.wt = null; go('ROAM'); } break;
+          case 'AIM': boss.alpha = 1; face(); if (t > 0.7) { this.audio.playFlameWhoosh(); go('BEAM'); } break;
           case 'BEAM': {
             boss.alpha = 1;
             const eyeX = boss.isFacingLeft ? boss.x + 10 : boss.x + w - 10;
@@ -1872,12 +1904,12 @@ export class GameEngine {
             const x2 = boss.isFacingLeft ? eyeX : AR + 60;
             boss.beam = { left: x1, right: x2, top: GROUND_Y - 56, bottom: GROUND_Y - 34 };
             if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), boss.beam)) this.takeHeartDamage();
-            if (t > 1.0) { boss.beam = null; go('DIZZY'); }
+            if (t > 1.0) { boss.beam = null; boss.beams = (boss.beams || 0) + 1; boss.wt = null; if (boss.beams >= 2) { boss.beams = 0; go('DIZZY'); } else go('ROAM'); }
             break;
           }
           case 'DIZZY':
             boss.vulnerable = true; this.bossStars(boss);
-            if (t > 2.4) go('VANISH');
+            if (t > 2.0) { boss.wt = null; go('ROAM'); }
             break;
           default: break;
         }
@@ -2057,7 +2089,7 @@ export class GameEngine {
             for (const [k, at] of [[1, 0.4], [2, 0.8], [3, 1.2], [4, 1.6]]) {
               if (t > at && boss.fl < k) {
                 boss.fl = k;
-                this.bossShot(cx() + dirv * 20, boss.y + 10, dirv * (120 + k * 45), -330 + (k % 2) * 80, 'ball', { radius: 12 });
+                this.bossShot(cx() + dirv * 20, boss.y + 10, dirv * (120 + k * 45), -330 + (k % 2) * 80, 'ball', { radius: 12, ground: true });
                 this.audio.playBump();
               }
             }

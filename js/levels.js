@@ -153,8 +153,8 @@ export function generateWorld1_1() {
   addMystery(19, 6, 'boots');
 
   // Plateforme au-dessus du premier trou
-  addBrick(23, 2);
-  addPig(23 * TILE_SIZE + 6, GROUND_Y - 4 * TILE_SIZE);
+  addBrick(23, 3);
+  addPig(23 * TILE_SIZE + 6, GROUND_Y - 4.6 * TILE_SIZE);
 
   // Set 3 (milieu de niveau)
   for (let tx = 32; tx <= 36; tx++) {
@@ -930,7 +930,7 @@ export function generateWorldGrave() {
       const T = TILE_SIZE;
       for (const t of [9, 18, 29, 48, 57, 66, 75]) k.rock(t);
       k.mystery(13, 3, 'grow'); k.brick(14, 3); k.coinRow(13, 14, 5);
-      k.brick(35, 2); k.mystery(36, 2, 'boots'); k.brick(37, 2); k.brick(38, 2); k.coinRow(35, 37, 3.7);
+      k.brick(35, 3); k.mystery(36, 3, 'boots'); k.brick(37, 3); k.brick(38, 3); k.coinRow(35, 37, 4.7);
       k.brick(42, 3); k.mystery(43, 3, 'star'); k.brick(44, 3); k.coinRow(42, 44, 4.7);
       k.brick(60, 3); k.mystery(61, 3, 'life'); k.brick(62, 3); k.coinRow(60, 62, 4.7);
       k.mystery(77, 3, 'grow'); k.brick(78, 3); k.coinRow(77, 78, 4.7);

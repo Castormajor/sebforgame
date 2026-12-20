@@ -7,7 +7,7 @@ import { APP_VERSION, APP_DATE } from './version.js';
 import { TRACKS, WORLD_LABELS } from './music.js';
 import { SpeechHelper } from './speech.js';
 import {
-  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, levelStars, heroSummary,
+  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, isDevMode, setDevMode, levelStars, heroSummary,
   isLevelUnlocked, encodeDefi, decodeDefi, formatTime,
 } from './progress.js';
 import { drawShareCard, canvasToBlob, nativeShare, copyText } from './share.js';
@@ -866,4 +866,23 @@ $('#voice-test').addEventListener('click', () => {
   setTimeout(() => { if (speech.lastStatus && speech.lastStatus !== 'ok') $('#voice-status').textContent = `${msg} — ${speech.lastStatus}`; }, 1800);
 });
 
-for (const v of document.querySelectorAll('.app-version')) v.textContent = `Version ${APP_VERSION.replace('v', '')} · ${APP_DATE}`;
+const showVersion = () => {
+  for (const v of document.querySelectorAll('.app-version')) {
+    v.textContent = `Version ${APP_VERSION.replace('v', '')} · ${APP_DATE}${isDevMode() ? ' · MODE TEST' : ''}`;
+    v.style.color = isDevMode() ? '#ffd54f' : '';
+  }
+};
+showVersion();
+// Mode test : 5 appuis rapprochés sur la ligne de version (menu) = tous les mondes débloqués, rien n'est sauvegardé
+{
+  let taps = 0; let timer = 0;
+  document.querySelector('#app-version')?.addEventListener('click', () => {
+    taps++; clearTimeout(timer); timer = setTimeout(() => { taps = 0; }, 2500);
+    if (taps >= 5) {
+      taps = 0;
+      setDevMode(!isDevMode());
+      showVersion();
+      try { navigator.vibrate?.(60); } catch { /* ignore */ }
+    }
+  });
+}
