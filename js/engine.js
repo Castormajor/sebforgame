@@ -439,7 +439,8 @@ export class GameEngine {
     } else {
       // Max : inertie de patinoire. Friction par frame à 60 Hz, ramenée au temps réel
       // pour que le ressenti soit identique sur écrans 60/90/120/144 Hz.
-      const friction = hero === 'MAX' ? 0.965 : 0.65;
+      const onWet = p.isGrounded && (this.level.wet || []).some((wz) => pcxMud > wz.from * TILE_SIZE && pcxMud < (wz.to + 1) * TILE_SIZE);
+      const friction = hero === 'MAX' ? 0.965 : onWet ? 0.955 : 0.65;
       p.vx *= Math.pow(friction, safeDt * 60);
       if (Math.abs(p.vx) < 4) p.vx = 0;
     }
@@ -513,6 +514,9 @@ export class GameEngine {
     }
     this.updateSwitchBox(safeDt);
     this.updateMission(safeDt);
+    this.updateSpa(safeDt);
+    this.updateHospital(safeDt);
+    this.updatePark(safeDt);
     this.updateSkates();
     this.updateLasers(safeDt);
     this.checkHiddenFound();
@@ -583,13 +587,17 @@ export class GameEngine {
       const foot = p.y + p.height;
       const overX = p.x + p.width > sp.x + 4 && p.x < sp.x + sp.width - 4;
       if (overX && foot > sp.y && foot < sp.y + sp.height + 14 && p.vy >= 0) {
-        p.vy = -1400;
+        p.vy = -(sp.power || 1400);
         p.isGrounded = false;
         this.skyFlight = true;
         this.jumpQuota = null;
         sp.squash = 0.25; sp.cool = 0.3;
         this.audio.playWarp();
         this.floatingTexts.push(new FloatingText(sp.x - 6, sp.y - 24, 'BOING !', '#FF4081'));
+        if (sp.skin === 'tramp' && !sp.counted && this.def.mission) {
+          sp.counted = true; this.missionCount++; this.score += 100;
+          this.floatingTexts.push(new FloatingText(sp.x - 30, sp.y - 50, `🤸 TRAMPOLINE ${this.missionCount}/${this.def.mission.need}`, '#FFEB3B'));
+        }
       }
     }
   }
@@ -732,11 +740,11 @@ export class GameEngine {
         if (z.timer > 0) continue;
         z.timer = z.interval * (0.8 + this.grnd() * 0.5);
         z.count = (z.count ?? 0) + 1;
-        const vac = z.kind === 'vacuum'; // la maison : aspirateur robot
+        const vac = z.kind === 'vacuum' || z.kind === 'stone' || z.kind === 'gurney' || z.kind === 'bigball'; // petits mobiles : aspirateur robot (maison), pierre chaude (soins)
         const truck = !vac && z.count % 2 === 0; // une voiture, un camion, une voiture…
         const speed = (z.speed + this.grnd() * (vac ? 30 : 70)) * (truck ? 1.12 : 1);
         const color = CAR_COLORS[Math.floor(this.grnd() * CAR_COLORS.length)];
-        const car = new Car({ id: this.carIdCounter++, x: this.cameraX + this.viewW + 90, y: 0, vx: -speed, color, kind: vac ? 'vacuum' : truck ? 'truck' : 'car' });
+        const car = new Car({ id: this.carIdCounter++, x: this.cameraX + this.viewW + 90, y: 0, vx: -speed, color, kind: vac ? z.kind : truck ? 'truck' : 'car' });
         car.y = GROUND_Y - car.height;
         lvl.cars.push(car);
         if (!vac && (truck || this.grnd() < 0.5)) this.audio.playHonk();
@@ -767,7 +775,7 @@ export class GameEngine {
           this.particles.push(new Particle(car.x + rnd() * car.width, car.y + rnd() * car.height, rnd() * 240 - 120, -rnd() * 200, car.color, 0.7, 7));
         }
       } else if (p.invincibilityTimer <= 0) {
-        if (car.kind !== 'vacuum') this.audio.playHonk();
+        if (car.kind === 'car' || car.kind === 'truck') this.audio.playHonk();
         this.takeHeartDamage();
         if (p.invincibilityTimer > 0) { p.vy = -380; p.vx = -240; p.isGrounded = false; }
       }
@@ -1640,6 +1648,7 @@ export class GameEngine {
       case 'shark': set('SINK'); break;
       case 'alien': case 'vampire': set('VANISH'); break;
       case 'sandman': case 'cowship': set('ASCEND'); break;
+      case 'masseuse': case 'surgeon': case 'clown': set('WALK'); break;
       default: break;
     }
   }
@@ -1924,6 +1933,127 @@ export class GameEngine {
           case 'DIZZY':
             boss.alpha = 1; boss.vulnerable = true; this.bossStars(boss);
             if (t > 2.4) go('VANISH');
+            break;
+          default: break;
+        }
+        break;
+      }
+      // ---- Cheffe masseuse : marche vers toi, lance des bouteilles d'huile, glisse sur sa propre huile et tombe
+      case 'masseuse': {
+        switch (boss.state) {
+          case 'INTRO': face(); if (t >= 1.2) go('WALK'); break;
+          case 'WALK': {
+            const dir = pcx < cx() ? -1 : 1;
+            boss.x = clamp(boss.x + dir * 85 * dt, AL, AR - w); boss.isFacingLeft = dir < 0;
+            if (t > 2.2) go('THROW');
+            break;
+          }
+          case 'THROW': {
+            face();
+            const dirv = boss.isFacingLeft ? -1 : 1;
+            for (const [k, at] of [[1, 0.4], [2, 0.9], [3, 1.4]]) {
+              if (t > at && boss.fl < k) {
+                boss.fl = k;
+                this.bossShot(cx() + dirv * 30, boss.y + 30, dirv * (170 + k * 45), -250 + k * 55, 'bottle', { radius: 10 });
+                this.audio.playBump();
+              }
+            }
+            if (t > 1.9) { boss.slideDir = boss.isFacingLeft ? -1 : 1; go('SLIDE'); }
+            break;
+          }
+          case 'SLIDE': {
+            // elle glisse sur l'huile qu'elle vient de renverser, jusqu'au mur
+            boss.x += boss.slideDir * 330 * dt;
+            if (Math.random() < 0.5) this.particles.push(new Particle(boss.x + w / 2, GROUND_Y - 4, Math.random() * 40 - 20, -30, '#FFD54F', 0.4, 4));
+            if (boss.x <= AL) { boss.x = AL; go('FALL'); this.audio.playBump(); this.spawnStunnedStars(cx(), boss.y - 12); }
+            else if (boss.x + w >= AR) { boss.x = AR - w; go('FALL'); this.audio.playBump(); this.spawnStunnedStars(cx(), boss.y - 12); }
+            else if (t > 2.4) go('FALL');
+            break;
+          }
+          case 'FALL':
+            boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.6) go('WALK');
+            break;
+          default: break;
+        }
+        break;
+      }
+      // ---- Chirurgien fou : lance des scalpels, prépare sa charge (masque qui clignote), fonce dans le mur et s'assomme
+      case 'surgeon': {
+        switch (boss.state) {
+          case 'INTRO': face(); if (t >= 1.2) go('WALK'); break;
+          case 'WALK': {
+            const dir = pcx < cx() ? -1 : 1;
+            boss.x = clamp(boss.x + dir * 90 * dt, AL, AR - w); boss.isFacingLeft = dir < 0;
+            if (t > 1.8) go('THROW');
+            break;
+          }
+          case 'THROW': {
+            face();
+            const dirv = boss.isFacingLeft ? -1 : 1;
+            for (const [k, at] of [[1, 0.4], [2, 0.85], [3, 1.3]]) {
+              if (t > at && boss.fl < k) {
+                boss.fl = k;
+                this.bossShot(cx() + dirv * 30, boss.y + 34, dirv * (200 + k * 40), -200 + k * 40, 'scalpel', { radius: 9 });
+                this.audio.playBump();
+              }
+            }
+            if (t > 1.8) go('WINDUP');
+            break;
+          }
+          case 'WINDUP':
+            face(); boss.x += Math.sin(t * 50) * 1.4;
+            if (t > 0.9) { boss.dashDir = boss.isFacingLeft ? -1 : 1; go('DASH'); this.audio.playFlameWhoosh(); }
+            break;
+          case 'DASH': {
+            boss.x += boss.dashDir * 420 * dt;
+            const hitWall = boss.x <= AL || boss.x + w >= AR;
+            boss.x = clamp(boss.x, AL, AR - w);
+            if (hitWall || t > 2.5) { this.audio.playBump(); this.spawnStunnedStars(cx(), boss.y - 12); go('CRASH'); }
+            break;
+          }
+          case 'CRASH':
+            boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.6) go('WALK');
+            break;
+          default: break;
+        }
+        break;
+      }
+      // ---- Roi des balles (clown) : jongle avec des balles, saute à pieds joints, s'étourdit à l'atterrissage
+      case 'clown': {
+        switch (boss.state) {
+          case 'INTRO': face(); if (t >= 1.2) go('WALK'); break;
+          case 'WALK': {
+            const dir = pcx < cx() ? -1 : 1;
+            boss.x = clamp(boss.x + dir * 80 * dt, AL, AR - w); boss.isFacingLeft = dir < 0;
+            if (t > 1.8) go('JUGGLE');
+            break;
+          }
+          case 'JUGGLE': {
+            face();
+            const dirv = boss.isFacingLeft ? -1 : 1;
+            for (const [k, at] of [[1, 0.4], [2, 0.8], [3, 1.2], [4, 1.6]]) {
+              if (t > at && boss.fl < k) {
+                boss.fl = k;
+                this.bossShot(cx() + dirv * 20, boss.y + 10, dirv * (120 + k * 45), -330 + (k % 2) * 80, 'ball', { radius: 12 });
+                this.audio.playBump();
+              }
+            }
+            if (t > 2.2) { boss.vy = -820; boss.vx = clamp((pcx - cx()) / 1.0, -330, 330); go('JUMP'); this.audio.playWarp(); }
+            break;
+          }
+          case 'JUMP':
+            boss.vy += 1500 * dt; boss.y += boss.vy * dt; boss.x = clamp(boss.x + boss.vx * dt, AL, AR - w);
+            if (boss.vy > 0 && boss.y >= GROUND_Y - boss.height) {
+              boss.y = GROUND_Y - boss.height; boss.vy = 0; boss.vx = 0;
+              this.audio.playBump(); this.spawnStunnedStars(cx(), boss.y - 12);
+              go('DIZZY');
+            }
+            break;
+          case 'DIZZY':
+            boss.vulnerable = true; this.bossStars(boss);
+            if (t > 2.6) go('WALK');
             break;
           default: break;
         }
@@ -2244,6 +2374,81 @@ export class GameEngine {
     }
   }
 
+  // ---------------------------------------------------------------- centre de soins : jets de vapeur et nuages à tenir
+  updateSpa(dt) {
+    const L = this.level; const p = this.player;
+    if (p.isDead) return;
+    const T = TILE_SIZE;
+    for (const st of L.steams || []) {
+      const ph = (this.levelTime + st.off) % st.period;
+      const prev = st.phase;
+      st.phase = ph < 2.2 ? 'idle' : ph < 3.0 ? 'warn' : 'burst';
+      const near = Math.abs(st.x - p.x) < 500;
+      if (st.phase === 'warn' && Math.random() < 0.4) this.particles.push(new Particle(st.x + Math.random() * st.w, GROUND_Y - 6, Math.random() * 20 - 10, -60, '#FFFFFF', 0.45, 5));
+      if (st.phase === 'burst') {
+        if (prev !== 'burst' && near) this.audio.playFlameWhoosh();
+        for (let i = 0; i < 2; i++) this.particles.push(new Particle(st.x + Math.random() * st.w, GROUND_Y - Math.random() * st.h, Math.random() * 40 - 20, -120 - Math.random() * 60, '#F5FBFF', 0.4, 6));
+        if (p.invincibilityTimer <= 0 && overlaps(p.bounds(), { left: st.x + 4, right: st.x + st.w - 4, top: GROUND_Y - st.h, bottom: GROUND_Y })) {
+          this.takeHeartDamage();
+          if (p.invincibilityTimer > 0) { p.vy = -380; p.vx = -200; p.isGrounded = false; }
+        }
+      }
+    }
+    // nuages : 3 s dedans (l'attente ne retombe que doucement si tu sors un instant ; une blessure remet à zéro)
+    const ms = this.def.mission;
+    if (ms) {
+      const pcx = p.x + p.width / 2; const pcy = p.y + p.height / 2;
+      if (this.spaHurtMark === undefined || this.spaHurtMark !== p.invincibilityTimer > 0) {
+        if (p.invincibilityTimer > 0) for (const cl of L.clouds || []) if (!cl.done) cl.hold *= 0.3;
+        this.spaHurtMark = p.invincibilityTimer > 0;
+      }
+      for (const cl of L.clouds || []) {
+        if (cl.done) continue;
+        const inside = Math.hypot(pcx - cl.x, pcy - cl.y) < cl.r + 14;
+        if (inside && p.invincibilityTimer <= 0) cl.hold = Math.min(3, cl.hold + dt);
+        else cl.hold = Math.max(0, cl.hold - dt * (inside ? 3 : 1));
+        if (inside && Math.random() < 0.15) this.particles.push(new Particle(cl.x + (Math.random() * 60 - 30), cl.y + 10, Math.random() * 20 - 10, -50, '#FFFFFF', 0.5, 4));
+        if (cl.hold >= 3) {
+          cl.done = true;
+          this.missionCount++;
+          this.score += 100;
+          this.audio.playCoin();
+          this.floatingTexts.push(new FloatingText(cl.x - 40, cl.y - 50, `☁️ NUAGE TENU ${this.missionCount}/${ms.need}`, '#B3E5FC'));
+          for (let i = 0; i < 12; i++) this.particles.push(new Particle(cl.x, cl.y, Math.random() * 160 - 80, -Math.random() * 140, '#FFFFFF', 0.7, 5));
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- parc à balles : les toboggans propulsent
+  updatePark(dt) {
+    const p = this.player;
+    if (!this.level.slides || p.isDead) return;
+    const pcx = p.x + p.width / 2;
+    if (p.isGrounded && this.level.slides.some((sl) => pcx > sl.from * TILE_SIZE && pcx < (sl.to + 1) * TILE_SIZE)) p.x += 230 * dt;
+  }
+
+  // ---------------------------------------------------------------- hôpital : sauter sur le lit des patients
+  updateHospital(dt) {
+    const L = this.level; const p = this.player; const ms = this.def.mission;
+    if (!L.patients || !ms || p.isDead) return;
+    for (const pt of L.patients) {
+      if (pt.squash > 0) pt.squash -= dt;
+      const foot = p.y + p.height;
+      const overX = p.x + p.width > pt.x + 6 && p.x < pt.x + pt.w - 6;
+      if (overX && p.vy > 0 && foot > pt.top - 6 && foot < pt.top + 20) {
+        p.y = pt.top - p.height; p.vy = pt.done ? -820 : -1000; p.isGrounded = false; pt.squash = 0.25;
+        this.audio.playStomp();
+        if (!pt.done) {
+          pt.done = true; this.missionCount++; this.score += 100;
+          this.audio.playCoin();
+          this.floatingTexts.push(new FloatingText(pt.x - 10, pt.top - 40, `🩹 PATIENT SOIGNÉ ${this.missionCount}/${ms.need}`, '#80DEEA'));
+          for (let i = 0; i < 10; i++) this.particles.push(new Particle(pt.x + pt.w / 2, pt.top, Math.random() * 160 - 80, -Math.random() * 140, '#FF5252', 0.7, 5));
+        }
+      }
+    }
+  }
+
   /** Skateboards de la rue : on les ramasse, on file 7 secondes. */
   // pointeur laser (la maison) : le point rouge file devant le héros, les chats lui courent après
   updateLasers(dt) {
@@ -2272,7 +2477,7 @@ export class GameEngine {
         sk.taken = true;
         this.skateTimer = this.challenge ? 5 : 7;
         this.audio.playCoin();
-        this.floatingTexts.push(new FloatingText(sk.x - 30, GROUND_Y - 80, 'SKATEBOARD ! 🛹 vitesse +', '#40C4FF'));
+        this.floatingTexts.push(new FloatingText(sk.x - 30, GROUND_Y - 80, sk.kind === 'oil' ? 'HUILE DE MASSAGE ! 🧴 tu glisses vite' : 'SKATEBOARD ! 🛹 vitesse +', '#40C4FF'));
       }
     }
   }

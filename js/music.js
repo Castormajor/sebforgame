@@ -32,11 +32,17 @@ export const TRACKS = [
   { id: 'berceuse-nuage', name: 'Berceuse de nuage', style: 'Boîte à musique', world: 'reves', bpm: 76, root: 60, mode: 'major', prog: [0, 9, 5, 7], lead: 'sine', bass: 'sustain', drums: 'none', arp: 1, seed: 97 },
   { id: 'valse-macabre', name: 'Valse du cimetière', style: 'Valse fantôme', world: 'cimetiere', bpm: 132, root: 57, mode: 'phryg', prog: [0, 0, 5, 7], lead: 'pulse25', bass: 'oompah', drums: 'polka', arp: 0, seed: 101 },
   { id: 'ferme-ovni', name: 'La ferme décolle', style: 'Country spatial', world: 'vaches', bpm: 118, root: 55, mode: 'mixo', prog: [0, 5, 0, 7], lead: 'saw', bass: 'octave', drums: 'rock', arp: 1, seed: 103 },
+  { id: 'parc-pop', name: 'Parc à balles', style: 'Chiptune sautillant', world: 'parc', bpm: 144, root: 62, mode: 'major', prog: [0, 7, 5, 7], lead: 'pulse25', bass: 'octave', drums: 'polka', arp: 1, seed: 131 },
+  { id: 'toboggan-fun', name: 'Toboggan !', style: 'Pop de récré', world: 'parc', bpm: 128, root: 60, mode: 'major', prog: [0, 5, 7, 9], lead: 'tri', bass: 'oompah', drums: 'rock', arp: 0, seed: 137 },
+  { id: 'spa-zen', name: 'Spa zen', style: 'Bien-être flottant', world: 'soins', bpm: 78, root: 60, mode: 'major', prog: [0, 5, 9, 7], lead: 'sine', bass: 'sustain', drums: 'none', arp: 2, seed: 107 },
+  { id: 'hammam-groove', name: 'Hammam groove', style: 'Lounge vapeur', world: 'soins', bpm: 96, root: 57, mode: 'dorian', prog: [0, 5, 3, 7], lead: 'tri', bass: 'bossa', drums: 'bossa', arp: 1, seed: 109 },
+  { id: 'urgences-funk', name: 'Urgences !', style: 'Funk de couloir', world: 'hopital', bpm: 118, root: 55, mode: 'mixo', prog: [0, 5, 0, 7], lead: 'pulse50', bass: 'funk', drums: 'funk', arp: 0, seed: 113 },
+  { id: 'salle-attente', name: "Salle d'attente", style: 'Musique d\'ascenseur', world: 'hopital', bpm: 100, root: 60, mode: 'major', prog: [0, 9, 5, 7], lead: 'sine', bass: 'bossa', drums: 'lofi', arp: 1, seed: 127 },
   { id: 'combat-boss', name: 'Combat de boss', style: 'Urgence', world: 'boss', bpm: 168, root: 49, mode: 'phryg', prog: [0, 0, 1, 6], lead: 'saw', bass: 'drive', drums: 'rock', arp: 1, seed: 89 },
 ];
 
 export const WORLD_LABELS = {
-  prairie: 'Prairie', nuit: 'Nuit', rue: 'Rue', maison: 'Maison', plage: 'Plage', espace: 'Espace', volcan: 'Volcan', reves: 'Rêves', cimetiere: 'Cimetière', vaches: 'Vaches', boss: 'Boss',
+  prairie: 'Prairie', nuit: 'Nuit', rue: 'Rue', maison: 'Maison', plage: 'Plage', espace: 'Espace', volcan: 'Volcan', reves: 'Rêves', cimetiere: 'Cimetière', vaches: 'Vaches', parc: 'Parc à balles', soins: 'Centre de soins', hopital: 'Hôpital', boss: 'Boss',
 };
 
 export function defaultTrackFor(world) {

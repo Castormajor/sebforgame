@@ -1,3 +1,21 @@
+## v2.14.0 (20/12/2026) — Parc à balles (11) et Hôpital (13)
+
+- **Nouvel ordre** : … Vaches (10) → **Parc à balles (11)** → Centre de soins (12) → **Hôpital (13)**.
+- **Monde 11, Parc à balles** 🎪 : mission **rebondir sur 6 trampolines** (8 sur le parcours, ⭐ → ✔ une fois rebondi). Toboggans au sol qui te propulsent, piscines à balles qui ralentissent, gros ballons qui roulent (on peut leur sauter dessus). Ennemis : enfants surexcités, monstres-balles bondissants, ballons furieux. Objet caché 🎈 ballon doré. **Boss : le Roi des balles** (clown : jongle avec des balles, saute à pieds joints, s'étourdit à l'atterrissage). Musiques « Parc à balles » et « Toboggan ! ».
+- **Monde 13, Hôpital** 🏥 : mission **soigner 5 patients** en sautant sur leur lit (le lit rebondit). Alarmes au sol qui pulsent en rythme (rouge = choc), brancards qui traversent, défibrillateurs-ressorts, lits rebondissants. Ennemis : infirmières pressées à seringue, docteurs fous bondissants, microbes volants. Objet caché 🩺 stéthoscope doré. **Boss : le chirurgien fou** (lance des scalpels, charge masque clignotant, s'assomme contre le mur). Musiques « Urgences ! » et « Salle d'attente ». Pas d'ascenseurs mobiles (pas de plateformes mouvantes dans le moteur) : remplacés par les défibrillateurs.
+- Testé par script : niveaux jouables jusqu'au boss, missions comptées, 78 combats de boss gagnables (13 mondes × 6 héros), Défi inclus. Pas encore testé à la main.
+
+## v2.13.0 (20/12/2026) — Monde 11 : le Centre de soins
+
+- **Mission** : tenir **3 secondes** dans chacun des **3 nuages de vapeur** (anneau vert qui se remplit ; si tu te fais toucher, le chrono retombe presque à zéro).
+- **Décor** : couloirs de spa carrelés, sauna en bois, piles de serviettes, bassins, plantes. **Nouvelle musique** : « Spa zen » et « Hammam groove ».
+- **Ennemis** : clients en peignoir avec concombres sur les yeux (somnambules, lents), masques d'argile qui glissent (rapides), esthéticiennes pressées, petits nuages de vapeur furieux (volants).
+- **Pièges** : jets de vapeur au rythme (alerte ⚠ avant le jet), sol mouillé glissant (panneau jaune), pierres chaudes qui roulent (on peut leur sauter dessus).
+- **Bonus** : serviettes-ressorts, bouteilles de vernis géantes qui projettent très haut, huile de massage (glisse vite quelques secondes).
+- **Objet caché** : 💅 vernis doré (même règle que les autres niveaux : dans une brique, drapeau bloqué sans lui).
+- **Boss de monde** : la **cheffe masseuse** : elle marche vers toi, lance des bouteilles d'huile, glisse sur sa propre huile jusqu'au mur et tombe : c'est là qu'on lui saute dessus (4 coups).
+- Testé par script : niveau généré, mission comptée, 66 combats de boss gagnables (11 mondes × 6 héros), mode Défi inclus. Pas encore testé à la main.
+
 ## v2.12.2 (19/12/2026)
 
 - **Vie perdue** : la voix ne dit plus les 5 mots d'affilée mais **un seul**, tiré au hasard (jamais le même deux fois de suite). La musique est coupée le temps du mot, plus court qu'avant.

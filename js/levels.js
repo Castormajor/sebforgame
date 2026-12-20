@@ -17,6 +17,16 @@ export const BgType = Object.freeze({
   DEADTREE: 'DEADTREE',
   BARN: 'BARN',
   HAYSTACK: 'HAYSTACK',
+  SPA_PLANT: 'SPA_PLANT',
+  SPA_SAUNA: 'SPA_SAUNA',
+  SPA_TOWELS: 'SPA_TOWELS',
+  SPA_BASIN: 'SPA_BASIN',
+  HOSP_BED: 'HOSP_BED',
+  PLAY_SLIDE: 'PLAY_SLIDE',
+  PLAY_POOL: 'PLAY_POOL',
+  PLAY_FRAME: 'PLAY_FRAME',
+  HOSP_DRIP: 'HOSP_DRIP',
+  HOSP_SIGN: 'HOSP_SIGN',
   PILLOWHILL: 'PILLOWHILL',
   NEON_SIGN: 'NEON_SIGN',
   CRANE: 'CRANE',
@@ -54,7 +64,7 @@ function addArena(blocks, startTile, endTile, idBase) {
 
 export function makeBoss(kind, arena) {
   const mid = (arena.left + arena.right) / 2;
-  const hp = { sandman: 4, vampire: 4, cowship: 5 }[kind] ?? 3; // les derniers mondes : boss plus costauds
+  const hp = { sandman: 4, vampire: 4, cowship: 5, masseuse: 4, surgeon: 4, clown: 4 }[kind] ?? 3; // les derniers mondes : boss plus costauds
   const base = { kind, health: hp, maxHealth: hp, state: BossPigState.INTRO };
   switch (kind) {
     case 'bat': return new BossPig({ ...base, x: mid - 48, y: -100, width: 96, height: 56 });
@@ -66,6 +76,9 @@ export function makeBoss(kind, arena) {
     case 'sandman': return new BossPig({ ...base, x: mid - 55, y: -100, width: 110, height: 76 });
     case 'vampire': return new BossPig({ ...base, x: arena.right - 120, y: GROUND_Y - 104, width: 66, height: 104 });
     case 'cowship': return new BossPig({ ...base, x: mid - 70, y: -100, width: 140, height: 70 });
+    case 'masseuse': return new BossPig({ ...base, x: arena.right - 110, y: GROUND_Y - 112, width: 74, height: 112 });
+    case 'clown': return new BossPig({ ...base, x: arena.right - 120, y: GROUND_Y - 120, width: 80, height: 120 });
+    case 'surgeon': return new BossPig({ ...base, x: arena.right - 110, y: GROUND_Y - 110, width: 70, height: 110 });
     default: return new BossPig({ x: 92 * TILE_SIZE, y: GROUND_Y - 66, health: 3, maxHealth: 3 });
   }
 }
@@ -967,7 +980,80 @@ export function generateWorldFarm() {
   });
 }
 
-export const LEVEL_ORDER = ['prairie', 'nuit', 'rue', 'maison', 'plage', 'espace', 'volcan', 'reves', 'cimetiere', 'vaches'];
+/** Niveau 11 — Le Centre de soins : vapeur, sol mouillé, pierres chaudes ; il faut tenir 3 s dans 3 nuages de vapeur. */
+export function generateWorldSpa() {
+  return buildThemedLevel({
+    levelNumber: 'soins', bossKind: 'masseuse',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 40, GROUND_Y, BgType.SPA_PLANT), bg(x + 150, GROUND_Y, BgType.SPA_SAUNA), bg(x + 290, GROUND_Y, BgType.SPA_TOWELS),
+        bg(x + 350, GROUND_Y, BgType.SPA_BASIN), bg(x + 220, 70, BgType.CLOUD_SMALL));
+    },
+    content: (k) => {
+      for (const t of [11, 23, 33, 47, 59, 71, 80]) k.rock(t);
+      k.mystery(13, 3, 'grow'); k.brick(14, 3); k.brick(15, 3); k.coinRow(13, 15, 4.7);
+      k.brick(26, 4); k.mystery(27, 4, 'boots'); k.brick(28, 4); k.coinRow(26, 28, 5.7);
+      k.brick(38, 3); k.mystery(39, 3, 'star'); k.brick(40, 3); k.coinRow(38, 40, 4.7);
+      k.brick(52, 4); k.mystery(53, 4, 'life'); k.brick(54, 4); k.coinRow(52, 54, 5.7);
+      k.brick(64, 3); k.mystery(65, 3, 'grow'); k.brick(66, 3); k.coinRow(64, 66, 4.7);
+      k.brick(75, 4); k.brick(76, 4); k.coinRow(75, 76, 5.7);
+      for (const t of [15, 30, 44, 62, 77]) k.walker(t, 'bathrobe', 45);
+      for (const t of [20, 36, 55, 72]) k.walker(t, 'claymask', 110);
+      for (const t of [25, 50, 68]) k.walker(t, 'esthet', 125);
+      for (const t of [18, 42, 60]) k.flyer(t, 'steamcloud', 120);
+      return { springs: [], rockSkin: 'cone' };
+    },
+  });
+}
+
+/** Niveau 12 — L'Hôpital : soigner 5 patients en sautant sur leur lit ; brancards, alarmes, docteurs fous. */
+export function generateWorldHospital() {
+  return buildThemedLevel({
+    levelNumber: 'hopital', bossKind: 'surgeon',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 30, GROUND_Y, BgType.HOSP_DRIP), bg(x + 120, GROUND_Y, BgType.HOSP_BED), bg(x + 250, 150, BgType.HOSP_SIGN),
+        bg(x + 330, GROUND_Y, BgType.HOSP_DRIP), bg(x + 200, 70, BgType.CLOUD_SMALL));
+    },
+    content: (k) => {
+      for (const t of [12, 24, 34, 48, 60, 72, 81]) k.rock(t);
+      k.mystery(14, 3, 'grow'); k.brick(15, 3); k.brick(16, 3); k.coinRow(14, 16, 4.7);
+      k.brick(27, 4); k.mystery(28, 4, 'boots'); k.brick(29, 4); k.coinRow(27, 29, 5.7);
+      k.brick(39, 3); k.mystery(40, 3, 'star'); k.brick(41, 3); k.coinRow(39, 41, 4.7);
+      k.brick(53, 4); k.mystery(54, 4, 'life'); k.brick(55, 4); k.coinRow(53, 55, 5.7);
+      k.brick(65, 3); k.mystery(66, 3, 'grow'); k.brick(67, 3); k.coinRow(65, 67, 4.7);
+      k.brick(76, 4); k.brick(77, 4); k.coinRow(76, 77, 5.7);
+      for (const t of [16, 31, 45, 63, 78]) k.walker(t, 'nurse', 140);
+      for (const t of [21, 37, 56, 70]) k.hopper(t, 'madoc');
+      for (const t of [19, 43, 61]) k.flyer(t, 'microbe', 115);
+      return { springs: [], rockSkin: 'cone' };
+    },
+  });
+}
+
+/** Niveau 11 — Le Parc à balles : trampolines, toboggans, piscines à balles ; rebondir sur 6 trampolines. */
+export function generateWorldPlay() {
+  return buildThemedLevel({
+    levelNumber: 'parc', bossKind: 'clown',
+    bgFn: (x, bgs) => {
+      bgs.push(bg(x + 40, GROUND_Y, BgType.PLAY_SLIDE), bg(x + 200, GROUND_Y, BgType.PLAY_FRAME), bg(x + 340, GROUND_Y, BgType.PLAY_POOL),
+        bg(x + 120, 60, BgType.CLOUD_SMALL), bg(x + 300, 80, BgType.CLOUD_LARGE));
+    },
+    content: (k) => {
+      for (const t of [12, 25, 35, 49, 61, 73, 82]) k.rock(t);
+      k.mystery(14, 3, 'grow'); k.brick(15, 3); k.brick(16, 3); k.coinRow(14, 16, 4.7);
+      k.brick(28, 4); k.mystery(29, 4, 'boots'); k.brick(30, 4); k.coinRow(28, 30, 5.7);
+      k.brick(40, 3); k.mystery(41, 3, 'star'); k.brick(42, 3); k.coinRow(40, 42, 4.7);
+      k.brick(54, 4); k.mystery(55, 4, 'life'); k.brick(56, 4); k.coinRow(54, 56, 5.7);
+      k.brick(66, 3); k.mystery(67, 3, 'grow'); k.brick(68, 3); k.coinRow(66, 68, 4.7);
+      k.brick(77, 4); k.brick(78, 4); k.coinRow(77, 78, 5.7);
+      for (const t of [17, 32, 46, 64, 79]) k.walker(t, 'kidrun', 120);
+      for (const t of [22, 38, 57, 71]) k.hopper(t, 'ballmon');
+      for (const t of [20, 44, 62]) k.flyer(t, 'balloon', 120);
+      return { springs: [], rockSkin: 'cone' };
+    },
+  });
+}
+
+export const LEVEL_ORDER = ['prairie', 'nuit', 'rue', 'maison', 'plage', 'espace', 'volcan', 'reves', 'cimetiere', 'vaches', 'parc', 'soins', 'hopital'];
 export const LEVEL_DEFS = {
   prairie: {
     id: 'prairie', icon: '✨', name: 'La Prairie', look: 'day', generate: generateWorld1_1, flagRule: null, coinGate: 70, coinName: 'lucioles',
@@ -1032,6 +1118,30 @@ export const LEVEL_DEFS = {
     mission: { need: 8, name: 'vaches', reject: 'Il reste des vaches prisonnières : libère-en plus' },
     singleJump: false, crossFire: false, resetLives: true,
     announce: '★ LES VACHES ENLEVÉES : LIBÈRE 8 VACHES ★',
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  parc: {
+    id: 'parc', icon: '🎪', name: 'Le Parc à balles', look: 'playpark', generate: generateWorldPlay, flagRule: null,
+    mission: { need: 6, name: 'trampolines', reject: 'Il reste des trampolines : rebondis dessus' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '🎪 PARC À BALLES : REBONDIS SUR 6 TRAMPOLINES !',
+    announceTime: 5, announceBig: true,
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  soins: {
+    id: 'soins', icon: '💆', name: 'Le Centre de soins', look: 'spa', generate: generateWorldSpa, flagRule: null,
+    mission: { need: 3, name: 'nuages de vapeur', reject: 'Il reste des nuages de vapeur : tiens 3 secondes dedans' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '💆 CENTRE DE SOINS : TIENS 3 SECONDES DANS 3 NUAGES DE VAPEUR !',
+    announceTime: 5, announceBig: true,
+    thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
+  },
+  hopital: {
+    id: 'hopital', icon: '🏥', name: "L'Hôpital", look: 'hospital', generate: generateWorldHospital, flagRule: null,
+    mission: { need: 5, name: 'patients', reject: 'Il reste des patients à soigner : saute sur leur lit' },
+    singleJump: false, crossFire: false, resetLives: true,
+    announce: '🏥 HÔPITAL : SOIGNE 5 PATIENTS EN SAUTANT SUR LEUR LIT !',
+    announceTime: 5, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
 };
@@ -1176,7 +1286,7 @@ export function stretchLevel(L, id) {
 const HIDDEN_ITEMS = {
   prairie: ['🍀', 'trèfle à quatre feuilles'], nuit: ['💿', 'disque d\'or'], rue: ['🎫', 'ticket doré'],
   maison: ['🔑', 'clé de la porte'], plage: ['🦪', 'perle'], espace: ['🔋', 'pile d\'énergie'],
-  volcan: ['💎', 'rubis'], reves: ['🧸', 'doudou'], cimetiere: ['🪦', 'médaillon'], vaches: ['🔔', 'clochette'],
+  volcan: ['💎', 'rubis'], reves: ['🧸', 'doudou'], cimetiere: ['🪦', 'médaillon'], vaches: ['🔔', 'clochette'], parc: ['🎈', 'ballon doré'], soins: ['💅', 'vernis doré'], hopital: ['🩺', 'stéthoscope doré'],
 };
 for (const [id, [icon, name]] of Object.entries(HIDDEN_ITEMS)) if (LEVEL_DEFS[id]) LEVEL_DEFS[id].hidden = { icon, name };
 
@@ -1257,5 +1367,104 @@ function placeHouseExtras(L) {
   ];
   return L;
 }
+
+// Le centre de soins : jets de vapeur, sol mouillé, pierres chaudes, nuages à tenir, bonus (posés après l'allongement)
+LEVEL_DEFS.soins.post = (L) => {
+  const T = TILE_SIZE;
+  const solid = L.blocks.filter((b) => b.type !== BlockType.GROUND && b.y + b.height > GROUND_Y - 2 * T + 2); // seuls les blocs bas gênent au sol
+  const used = [];
+  const lim = L.arena.left / T - 6;
+  const clear = (t, m, gap) => t > 4 && t < lim - 4 && !solid.some((b) => b.x / T > t - m && b.x / T < t + m + 0.2) && !used.some((u) => Math.abs(u - t) < gap);
+  // case libre la plus proche (marges de plus en plus serrées) ; null si rien
+  const nearest = (t, gap = 4) => { for (const m of [3.2, 2.2, 1.5]) for (let d = 0; d < 16; d++) { if (clear(t + d, m, gap)) return t + d; if (clear(t - d, m, gap)) return t - d; } return null; };
+  const put = (t) => { const c = nearest(t); if (c !== null) used.push(c); return c; };
+
+  // 3 nuages de vapeur (la mission) : un jet de vapeur juste à côté, pour pimenter
+  const cloudTiles = [Math.round(lim * 0.2), Math.round(lim * 0.52), Math.round(lim * 0.82)].map((t) => put(t) ?? t);
+  L.clouds = cloudTiles.map((t, i) => ({ id: i + 1, x: t * T + 20, y: GROUND_Y - 56, r: 62, hold: 0, done: false }));
+  // pas d'ennemi posté sur un nuage (sinon impossible à tenir) : seuls les jets de vapeur et les pierres chaudes y rôdent
+  L.enemies = L.enemies.filter((n) => !cloudTiles.some((t) => Math.abs(n.x / T - t) < 7));
+
+  // jets de vapeur qui crachent au rythme (1,2 s de jet toutes les 4,2 s)
+  L.steams = [];
+  const jetTiles = [];
+  for (let t = 14; t < lim; t += 17) jetTiles.push(put(t));
+  jetTiles.filter((t) => t !== null).forEach((t, i) => L.steams.push({ id: i + 1, x: t * T, w: 44, h: 125, period: 4.2, off: i * 0.9 }));
+
+  // sol mouillé glissant
+  L.wet = [];
+  for (let t = 20; t < lim; t += 27) { const c = nearest(t, 7); if (c !== null) { L.wet.push({ from: c - 3, to: c + 3 }); used.push(c); } }
+
+  // serviettes-ressorts et grosses bouteilles de vernis qui projettent en l'air
+  L.springs = []; L.springSkin = 'towel';
+  const spTiles = []; for (let t = 9; t < lim; t += 21) spTiles.push(put(t));
+  spTiles.filter((t) => t !== null).forEach((t, i) => L.springs.push(Object.assign(new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }), i % 3 === 2 ? { skin: 'polish', power: 1650 } : {})));
+
+  // huiles : on glisse (très vite) un moment
+  L.skates = [];
+  const oilTiles = []; for (let t = 35; t < lim; t += 38) oilTiles.push(put(t));
+  oilTiles.filter((t) => t !== null).forEach((t, i) => L.skates.push({ id: i + 1, x: t * T + 20, taken: false, kind: 'oil' }));
+
+  // pierres chaudes qui roulent (on peut leur sauter dessus)
+  L.cars = []; L.poles = [];
+  L.trafficZones = [{ from: 8, to: Math.floor(L.arena.left / T) - 8, interval: 6.5, speed: 120, timer: 3, kind: 'stone' }];
+  return L;
+};
+
+// L'hôpital : 5 lits de patients à soigner, alarmes au sol qui pulsent, brancards, défibrillateurs-ressorts
+LEVEL_DEFS.hopital.post = (L) => {
+  const T = TILE_SIZE;
+  const solid = L.blocks.filter((b) => b.type !== BlockType.GROUND && b.y + b.height > GROUND_Y - 2 * T + 2);
+  const used = [];
+  const lim = L.arena.left / T - 6;
+  const clear = (t, m, gap) => t > 4 && t < lim - 4 && !solid.some((b) => b.x / T > t - m && b.x / T < t + m + 0.2) && !used.some((u) => Math.abs(u - t) < gap);
+  const nearest = (t, gap = 4) => { for (const m of [3.2, 2.2, 1.5]) for (let d = 0; d < 16; d++) { if (clear(t + d, m, gap)) return t + d; if (clear(t - d, m, gap)) return t - d; } return null; };
+  const put = (t, gap) => { const c = nearest(t, gap); if (c !== null) used.push(c); return c; };
+
+  // 5 patients couchés : on saute sur le lit pour les soigner (le lit rebondit)
+  const bedTiles = [0.1, 0.3, 0.5, 0.7, 0.88].map((f) => put(Math.round(lim * f), 6) ?? Math.round(lim * f));
+  L.patients = bedTiles.map((t, i) => ({ id: i + 1, x: t * T - 10, w: 80, top: GROUND_Y - 30, done: false, squash: 0 }));
+  L.enemies = L.enemies.filter((n) => !bedTiles.some((t) => Math.abs(n.x / T - t) < 4));
+
+  // alarmes au sol : pulsent en rythme, rouge = choc (il faut sauter ou attendre)
+  L.steams = [];
+  const alarmTiles = []; for (let t = 12; t < lim; t += 17) alarmTiles.push(put(t));
+  alarmTiles.filter((t) => t !== null).forEach((t, i) => L.steams.push({ id: i + 1, kind: 'alarm', x: t * T - 30, w: 110, h: 48, period: 4, off: i * 0.8 }));
+
+  // défibrillateurs (gros ressorts) et lits rebondissants
+  L.springs = []; L.springSkin = 'bed';
+  const spTiles = []; for (let t = 9; t < lim; t += 23) spTiles.push(put(t));
+  spTiles.filter((t) => t !== null).forEach((t, i) => L.springs.push(Object.assign(new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }), i % 3 === 2 ? { skin: 'defib', power: 1650 } : {})));
+
+  // brancards qui traversent (on peut leur sauter dessus)
+  L.cars = []; L.poles = [];
+  L.trafficZones = [{ from: 8, to: Math.floor(L.arena.left / T) - 8, interval: 6, speed: 135, timer: 3, kind: 'gurney' }];
+  return L;
+};
+
+// Le parc à balles : 8 trampolines (6 à toucher), toboggans qui propulsent, piscines à balles qui ralentissent, gros ballons
+LEVEL_DEFS.parc.post = (L) => {
+  const T = TILE_SIZE;
+  const solid = L.blocks.filter((b) => b.type !== BlockType.GROUND && b.y + b.height > GROUND_Y - 2 * T + 2);
+  const used = [];
+  const lim = L.arena.left / T - 6;
+  const clear = (t, m, gap) => t > 4 && t < lim - 4 && !solid.some((b) => b.x / T > t - m && b.x / T < t + m + 0.2) && !used.some((u) => Math.abs(u - t) < gap);
+  const nearest = (t, gap = 4) => { for (const m of [3.2, 2.2, 1.5]) for (let d = 0; d < 16; d++) { if (clear(t + d, m, gap)) return t + d; if (clear(t - d, m, gap)) return t - d; } return null; };
+  const put = (t, gap) => { const c = nearest(t, gap); if (c !== null) used.push(c); return c; };
+
+  L.slides = [];
+  for (let t = 24; t < lim; t += 30) { const c = put(t, 8); if (c !== null) L.slides.push({ from: c - 3, to: c + 3 }); }
+
+  L.springs = []; L.springSkin = 'tramp';
+  const trTiles = []; for (let i = 0; i < 8; i++) trTiles.push(put(Math.round(8 + (lim - 14) * (i / 7)), 6));
+  trTiles.filter((t) => t !== null).forEach((t, i) => L.springs.push(Object.assign(new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }), { skin: 'tramp', power: 1500 })));
+
+  L.mud = [];
+  for (let t = 15; t < lim; t += 24) { const c = put(t, 7); if (c !== null) L.mud.push({ x: c * T, width: 4 * T, kind: 'balls' }); }
+
+  L.cars = []; L.poles = [];
+  L.trafficZones = [{ from: 8, to: Math.floor(L.arena.left / T) - 8, interval: 6.5, speed: 110, timer: 3, kind: 'bigball' }];
+  return L;
+};
 
 LEVEL_DEFS.prairie.thirdStar = { type: 'time', value: 300, label: 'Finir en moins de 5 minutes' };

@@ -155,6 +155,16 @@ THEMES.farm = { ...THEMES.day, collect: 'egg', nightSky: 'farm', skyTop: '#0B103
   soil: '#6B4A2B', soilDark: '#4A3320', grass: '#4FA64B', grassDark: '#2F7A33',
   brick: '#C98A4B', brickDark: '#8A5A2B', brickHi: '#F0C58A', emptyBlock: '#9C8466', emptyDark: '#6B573E',
   wall: '#8B7E6A', wallDark: '#5A4F40', trim: '#B8AA92', pennant: '#69F0AE' };
+THEMES.spa = { ...THEMES.day, collect: 'pearl', road: true, ground: 'spa', indoor: true, skyTop: '#CFF3EE', skyBot: '#EAFBF8',
+  soil: '#BFE6E8', soilDark: '#8CC7CC', grass: '#F4FBFB', grassDark: '#C9E7E9',
+  brick: '#C98A4B', brickDark: '#8A5A2B', brickHi: '#F0C58A', emptyBlock: '#D9C9A8', emptyDark: '#9C8A66',
+  wall: '#BFE6E8', wallDark: '#6FA9B0', trim: '#EAFBF8', pennant: '#80DEEA' };
+THEMES.hospital = { ...THEMES.spa, ground: 'hosp', skyTop: '#EEF3F5', skyBot: '#FBFDFD',
+  soil: '#D5DDE1', soilDark: '#A9B6BD', grass: '#F7FAFB', grassDark: '#D5DDE1',
+  wall: '#D5DDE1', wallDark: '#90A4AE', trim: '#FFFFFF', pennant: '#EF5350' };
+THEMES.playpark = { ...THEMES.spa, ground: 'foam', skyTop: '#FFF3C4', skyBot: '#FFE0B2',
+  soil: '#FF8A65', soilDark: '#D84315', grass: '#FFEE58', grassDark: '#F9A825',
+  wall: '#FFE082', wallDark: '#FFA000', trim: '#FFF8E1', pennant: '#7C4DFF' };
 let T = THEMES.day;
 
 // Aperçu : ajoute ?look=night (ou day, volcano) à l'adresse pour voir un autre thème sur n'importe quel niveau.
@@ -301,6 +311,11 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   if (level.lights) drawTrafficLights(level, camX, viewW);
   if (level.skates) drawSkates(level, camX, viewW);
   if (level.lasers) drawLasers(level, camX, viewW, engine.laser);
+  if (level.wet) drawWet(level, camX, viewW);
+  if (level.clouds) drawSpaClouds(level, camX, viewW);
+  if (level.steams) drawSteams(level, camX, viewW);
+  if (level.patients) drawPatients(level, camX, viewW);
+  if (level.slides) drawSlides(level, camX, viewW);
 
   for (const sh of level.sharks || []) {
     if (sh.state === 'swim') drawSharkFin(sh, camX, level.groundY);
@@ -444,6 +459,9 @@ function drawBuilding(x, groundY, variant) {
 function drawCar(car, camX) {
   if (car.kind === 'truck') { drawTruck(car, camX); return; }
   if (car.kind === 'vacuum') { drawVacuum(car, camX); return; }
+  if (car.kind === 'bigball') { drawBigBall(car, camX); return; }
+  if (car.kind === 'gurney') { drawGurney(car, camX); return; }
+  if (car.kind === 'stone') { drawHotStone(car, camX); return; }
   const rx = car.x - camX;
   const ry = car.y;
   const w = car.width;
@@ -767,11 +785,12 @@ function drawSea(viewW, groundY, camX) {
 // papier peint (maison)
 function drawWallpaper(viewW, viewH, camX) {
   const sp = 64;
+  const spa = T.ground === 'spa'; const hosp = T.ground === 'hosp'; const foam = T.ground === 'foam';
   c.globalAlpha = 0.28;
-  for (let x = -(((camX * 0.6) % (sp * 2)) + sp * 2); x < viewW + sp; x += sp * 2) fillR('#E8B98A', x, 0, sp, viewH);
+  for (let x = -(((camX * 0.6) % (sp * 2)) + sp * 2); x < viewW + sp; x += sp * 2) fillR(foam ? '#FFD54F' : hosp ? '#B0D8C8' : spa ? '#7FD3CC' : '#E8B98A', x, 0, sp, viewH);
   c.globalAlpha = 1;
-  fillR('#B87B44', 0, 330, viewW, 30);
-  fillR('#E7C79B', 0, 326, viewW, 5);
+  fillR(foam ? '#7E57C2' : hosp ? '#90A4AE' : spa ? '#6FB9BF' : '#B87B44', 0, 330, viewW, 30);
+  fillR(foam ? '#B39DDB' : hosp ? '#ECEFF1' : spa ? '#DFF6F4' : '#E7C79B', 0, 326, viewW, 5);
 }
 
 function drawHoleVoid(x0, x1, groundY, water) {
@@ -1007,7 +1026,7 @@ function drawBackground(elements, camX, viewW) {
       case BgType.UMBRELLA:
       case BgType.SANDCASTLE: parallax = 0.7; break;
       case BgType.PILLOWHILL: parallax = 0.5; break;
-      case BgType.BARN: parallax = 0.7; break;
+      case BgType.BARN: case BgType.SPA_PLANT: case BgType.SPA_SAUNA: case BgType.SPA_TOWELS: case BgType.SPA_BASIN: case BgType.HOSP_BED: case BgType.HOSP_DRIP: case BgType.HOSP_SIGN: case BgType.PLAY_SLIDE: case BgType.PLAY_POOL: case BgType.PLAY_FRAME: parallax = 0.7; break;
       case BgType.PLANET: parallax = 0.18; break;
       case BgType.RINGPLANET: parallax = 0.28; break;
       case BgType.ASTEROID: parallax = 0.5; break;
@@ -1018,6 +1037,9 @@ function drawBackground(elements, camX, viewW) {
     switch (el.type) {
       case BgType.TOMB: case BgType.DEADTREE: drawGraveDecor(rx, el.y, el.type); break;
       case BgType.BARN: case BgType.HAYSTACK: drawFarmDecor(rx, el.y, el.type); break;
+      case BgType.PLAY_SLIDE: case BgType.PLAY_POOL: case BgType.PLAY_FRAME: drawPlayDecor(rx, el.y, el.type); break;
+      case BgType.HOSP_BED: case BgType.HOSP_DRIP: case BgType.HOSP_SIGN: drawHospDecor(rx, el.y, el.type); break;
+      case BgType.SPA_PLANT: case BgType.SPA_SAUNA: case BgType.SPA_TOWELS: case BgType.SPA_BASIN: drawSpaDecor(rx, el.y, el.type); break;
       case BgType.PILLOWHILL: drawPillowHill(rx, el.y); break;
       case BgType.CLOUD_SMALL: drawCloud(rx, el.y, false); break;
       case BgType.CLOUD_LARGE: drawCloud(rx, el.y, true); break;
@@ -1152,6 +1174,13 @@ function drawBlock(block, camX) {
           line(T.soilDark, rx + w - 1, ry, rx + w - 1, ry + h, 1.5);
           if (Math.floor(block.x / TILE_SIZE) % 3 === 0) line(T.grassDark, rx + 4, ry + 4, rx + 18, ry + 4, 1.5);
           line(T.soilDark, rx, ry + 22, rx + w, ry + 22, 1);
+        } else if (T.ground === 'foam') {
+          const k = Math.floor(block.x / TILE_SIZE) % 4; const cols = ['#EF5350', '#FFEE58', '#42A5F5', '#66BB6A'];
+          fillR(cols[k], rx, ry, w, 12); line('rgba(0,0,0,0.25)', rx + w - 1, ry, rx + w - 1, ry + h, 1.5); line('rgba(0,0,0,0.2)', rx, ry + 22, rx + w, ry + 22, 1);
+        } else if (T.ground === 'spa' || T.ground === 'hosp') {
+          line(T.soilDark, rx + w - 1, ry, rx + w - 1, ry + h, 1.5);
+          line(T.soilDark, rx, ry + 20, rx + w, ry + 20, 1);
+          fillR('rgba(255,255,255,0.55)', rx + 5, ry + 3, 12, 3);
         } else if (T.ground === 'sand') {
           const k = Math.floor(block.x / TILE_SIZE);
           circ(T.soilDark, 1.6, rx + 9 + (k % 3) * 4, ry + 22);
@@ -1383,6 +1412,10 @@ function drawCoin(coin, camX) {
       circ('#FF4081', 8, 0, 0); circS('#C2185B', 8, 0, 0, 1.6); line('#FFFFFF', -4, -5, 4, 5, 2);
       break;
     }
+    case 'pearl': {
+      circ('#F6EEF8', 9, 0, 0); circS('#B39DDB', 9, 0, 0, 1.8); circ('#FFFFFF', 3, -3, -3); circ('#F8BBD0', 3, 3, 3);
+      break;
+    }
     case 'egg': {
       oval('#FFE082', -8, -11, 16, 22); ovalS('#C98A00', -8, -11, 16, 22, 1.8); oval('#FFFFFF', -4, -7, 4, 6);
       break;
@@ -1471,6 +1504,16 @@ function drawEnemy(enemy, camX) {
     return;
   }
 
+  if (enemy.skin === 'kidrun') { drawKidRun(enemy, camX); return; }
+  if (enemy.skin === 'ballmon') { drawBallMon(enemy, camX); return; }
+  if (enemy.skin === 'balloon') { drawBalloonEnemy(enemy, camX); return; }
+  if (enemy.skin === 'nurse') { drawNurse(enemy, camX); return; }
+  if (enemy.skin === 'madoc') { drawMadDoc(enemy, camX); return; }
+  if (enemy.skin === 'microbe') { drawMicrobe(enemy, camX); return; }
+  if (enemy.skin === 'bathrobe') { drawBathrobe(enemy, camX); return; }
+  if (enemy.skin === 'claymask') { drawClayMask(enemy, camX); return; }
+  if (enemy.skin === 'esthet') { drawEsthet(enemy, camX); return; }
+  if (enemy.skin === 'steamcloud') { drawSteamCloudEnemy(enemy, camX); return; }
   if (enemy.skin === 'scooter') { drawScooter(enemy, camX); return; }
   if (enemy.skin === 'pigeon') { drawPigeon(enemy, camX); return; }
   if (enemy.type === EnemyType.GROUND_WALKER && T.space) { drawAlien(enemy, camX); return; }
@@ -1591,6 +1634,12 @@ function drawOffscreenMarker(player, camX) {
 
 function drawMud(m, camX) {
   const rx = m.x - camX; const w = m.width;
+  if (m.kind === 'balls') {
+    const cols = ['#EF5350', '#42A5F5', '#FFEE58', '#66BB6A', '#AB47BC'];
+    fillRR('#7E57C2', rx - 4, GROUND_Y_REF - 18, w + 8, 18, 4);
+    for (let k = 0; k < Math.floor(w / 9); k++) { const bx = rx + 6 + k * 9; const by = GROUND_Y_REF - 14 - Math.abs(Math.sin(performance.now() / 700 + k)) * 3; circ(cols[k % 5], 5.5, bx, by); circ('rgba(255,255,255,0.6)', 1.6, bx - 1.5, by - 1.8); }
+    return;
+  }
   if (m.kind === 'puddle') {
     oval('#4A90C2', rx, GROUND_Y_REF - 6, w, 12); oval('#8CC8F0', rx + 5, GROUND_Y_REF - 4, w - 10, 6);
     const t0 = performance.now() / 500;
@@ -1606,6 +1655,11 @@ function drawMud(m, camX) {
 }
 
 function drawSpring(sp, camX) {
+  if (sp.skin === 'tramp') { drawTramp(sp, camX); return; }
+  if (sp.skin === 'defib') { drawDefibSpring(sp, camX); return; }
+  if (curLevel && curLevel.springSkin === 'bed') { drawBedSpring(sp, camX); return; }
+  if (sp.skin === 'polish') { drawPolishSpring(sp, camX); return; }
+  if (curLevel && curLevel.springSkin === 'towel') { drawTowelSpring(sp, camX); return; }
   if (curLevel && curLevel.springSkin === 'speaker') { drawSpeakerSpring(sp, camX); return; }
   if (curLevel && curLevel.springSkin === 'hydrant') { drawHydrantSpring(sp, camX); return; }
   if (curLevel && ['pillow', 'coffin', 'hay'].includes(curLevel.springSkin)) { drawSkinSpring(sp, camX, curLevel.springSkin); return; }
@@ -2315,6 +2369,7 @@ function drawSkates(level, camX, viewW) {
     const rx = sk.x - camX; if (rx < -50 || rx > viewW + 50) continue;
     const hop = Math.abs(Math.sin(t * 3 + sk.id)) * 5;
     const by = GROUND_Y_REF - 9;
+    if (sk.kind === 'oil') { drawOilBottle(rx, by - hop, t); continue; }
     glow(rx, by - 20, 36, '#40C4FF', 0.3);
     fillRR('#7C4DFF', rx - 22, by - hop, 44, 6, 3); strokeRR('#311B92', rx - 22, by - hop, 44, 6, 3, 1.6);
     for (const wx of [rx - 14, rx + 14]) { circ('#1E1E2A', 4.5, wx, by + 8 - hop); circ('#FFD54F', 2, wx, by + 8 - hop); }
@@ -2472,7 +2527,7 @@ function drawPowerHud(engine, viewW) {
 const BOSS_NAMES = {
   pig: 'LE GRAND COCHON', bat: 'COMTE CHAUVE-SOURIS', lamp: 'CANDÉLABRE GÉANT', cat: 'CHAT GÉANT',
   shark: 'REQUIN-ROI', alien: 'CYCLOPE GALACTIQUE', dragon: 'DRAGON DE LAVE',
-  sandman: 'MARCHAND DE SABLE', vampire: 'COMTE VAMPIRE', cowship: 'VACHE-SOUCOUPE',
+  sandman: 'MARCHAND DE SABLE', vampire: 'COMTE VAMPIRE', cowship: 'VACHE-SOUCOUPE', masseuse: 'CHEFFE MASSEUSE', surgeon: 'CHIRURGIEN FOU', clown: 'ROI DES BALLES',
 };
 
 function drawBossBar(boss, camX, viewW, arena) {
@@ -2771,6 +2826,9 @@ function drawBossKind(boss, camX, viewW) {
     case 'sandman': drawSandman(boss, rx, ry, w, h); break;
     case 'vampire': drawVampire(boss, rx, ry, w, h); break;
     case 'cowship': drawCowship(boss, rx, ry, w, h); break;
+    case 'masseuse': drawMasseuse(boss, rx, ry, w, h); break;
+    case 'surgeon': drawSurgeon(boss, rx, ry, w, h); break;
+    case 'clown': drawClown(boss, rx, ry, w, h); break;
     default: break;
   }
   c.restore();
@@ -2873,6 +2931,23 @@ function drawBossProjectile(bp, camX) {
         line('#9AA3AD', rx, bp.y, rx + Math.cos(a) * (r * 1.5), bp.y + Math.sin(a) * (r * 1.5), 2.4);
       }
       circ('#B8C0C8', r, rx, bp.y); circ('#8A939D', r * 0.5, rx + 2, bp.y + 2);
+      break;
+    case 'ball': {
+      const cols = ['#EF5350', '#42A5F5', '#FFEE58', '#66BB6A']; const col = cols[Math.abs(Math.floor(bp.x / 40)) % 4];
+      glow(rx, bp.y, r * 2.4, col, 0.35); circ(col, r, rx, bp.y); circS('rgba(0,0,0,0.35)', r, rx, bp.y, 1.6); circ('rgba(255,255,255,0.7)', r * 0.3, rx - r * 0.3, bp.y - r * 0.3);
+      break;
+    }
+    case 'scalpel':
+      glow(rx, bp.y, r * 2.4, '#B3E5FC', 0.4);
+      c.save(); c.translate(rx, bp.y); c.rotate(performance.now() / 90 + bp.x * 0.05);
+      fillR('#CFD8DC', -12, -2, 18, 4); polyFill('#ECEFF1', [[6, -3], [16, 0], [6, 3]]); strokeR('#546E7A', -12, -2, 18, 4, 1.2);
+      c.restore();
+      break;
+    case 'bottle':
+      glow(rx, bp.y, r * 2.6, '#FFD54F', 0.4);
+      c.save(); c.translate(rx, bp.y); c.rotate(performance.now() / 120 + bp.x * 0.05);
+      fillRR('#FFB300', -6, -9, 12, 18, 4); strokeRR('#8A5A00', -6, -9, 12, 18, 4, 1.6); fillR('#6D4C41', -3, -13, 6, 5); fillR('#FFF3B0', -3, -4, 6, 6);
+      c.restore();
       break;
     case 'sand':
       glow(rx, bp.y, r * 3, '#FFE082', 0.4);
@@ -3341,4 +3416,447 @@ export function drawHeroAvatar(ctx, hero, size) {
   drawCartoonHero(hero, (size - w) / 2, size * 0.27, w, h, {
     walk: 0, airborne: false, vy: 0, sleeping: false, rage: false, pColor: hero.primary, sColor: hero.secondary,
   });
+}
+
+
+// ================================================================ monde 11 : le centre de soins
+function drawSpaDecor(x, y, type) {
+  if (type === BgType.SPA_PLANT) {
+    fillRR('#E0F2F1', x + 6, y - 22, 26, 22, 4); strokeRR('#6FA9B0', x + 6, y - 22, 26, 22, 4, 2);
+    for (let k = -2; k <= 2; k++) polyFill('#4DB6AC', [[x + 19, y - 22], [x + 19 + k * 17, y - 62 - Math.abs(k) * -6], [x + 19 + k * 17 + 8, y - 54]]);
+    for (let k = -1; k <= 1; k++) polyFill('#26A69A', [[x + 19, y - 22], [x + 19 + k * 11, y - 74], [x + 19 + k * 11 + 6, y - 56]]);
+  } else if (type === BgType.SPA_SAUNA) {
+    fillR('#B9824B', x, y - 96, 104, 96); strokeR('#6D4C41', x, y - 96, 104, 96, 2.4);
+    for (let k = 1; k < 6; k++) line('#8D5F33', x, y - 96 + k * 16, x + 104, y - 96 + k * 16, 1.6);
+    fillR('#FFE0B2', x + 62, y - 62, 30, 62); strokeR('#6D4C41', x + 62, y - 62, 30, 62, 2); circ('#6D4C41', 2.4, x + 70, y - 32);
+    fillR('#FFCC80', x + 14, y - 74, 30, 24); strokeR('#6D4C41', x + 14, y - 74, 30, 24, 2);
+    text('SAUNA', x + 52, y - 90, '#FFF3E0', 12, 'center');
+    const t = performance.now() / 1000;
+    for (let k = 0; k < 3; k++) { c.globalAlpha = 0.5; circ('#FFFFFF', 7 + k * 2, x + 26 + k * 24 + Math.sin(t * 2 + k) * 4, y - 104 - ((t * 20 + k * 14) % 30)); }
+    c.globalAlpha = 1;
+  } else if (type === BgType.SPA_TOWELS) {
+    const cols = ['#F8BBD0', '#B3E5FC', '#FFF9C4', '#C5E1A5'];
+    for (let k = 0; k < 4; k++) { fillRR(cols[k], x, y - 12 - k * 12, 58 - (k % 2) * 4, 12, 4); strokeRR('#90A4AE', x, y - 12 - k * 12, 58 - (k % 2) * 4, 12, 4, 1.6); }
+  } else {
+    oval('#80DEEA', x, y - 30, 120, 30); ovalS('#00838F', x, y - 30, 120, 30, 3); oval('#B2EBF2', x + 12, y - 25, 96, 18);
+    const t = performance.now() / 1000;
+    for (let k = 0; k < 4; k++) { c.globalAlpha = 0.7; circS('#FFFFFF', 3, x + 24 + k * 24, y - 18 - ((t * 14 + k * 9) % 16), 1.2); }
+    c.globalAlpha = 1;
+  }
+}
+
+function drawWet(level, camX, viewW) {
+  const t = performance.now() / 1000;
+  for (const wz of level.wet) {
+    const x0 = wz.from * TILE_SIZE - camX; const x1 = (wz.to + 1) * TILE_SIZE - camX;
+    if (x1 < -20 || x0 > viewW + 20) continue;
+    c.globalAlpha = 0.55; fillR('#4FC3F7', x0, GROUND_Y_REF - 2, x1 - x0, 5); c.globalAlpha = 1;
+    for (let k = 0; k < Math.floor((x1 - x0) / 28); k++) fillR('rgba(255,255,255,0.8)', x0 + 8 + k * 28 + Math.sin(t * 2 + k) * 3, GROUND_Y_REF - 3, 12, 2);
+    // panneau « sol glissant » au début de la flaque
+    polyFill('#FFEB3B', [[x0 - 14, GROUND_Y_REF], [x0 - 4, GROUND_Y_REF - 30], [x0 + 6, GROUND_Y_REF]]); polyStroke('#F57F17', [[x0 - 14, GROUND_Y_REF], [x0 - 4, GROUND_Y_REF - 30], [x0 + 6, GROUND_Y_REF]], 1.6);
+    text('!', x0 - 4, GROUND_Y_REF - 20, '#3E2723', 14, 'center');
+  }
+}
+
+function drawSpaClouds(level, camX, viewW) {
+  const t = performance.now() / 1000;
+  for (const cl of level.clouds) {
+    const rx = cl.x - camX; if (rx < -120 || rx > viewW + 120) continue;
+    const bob = Math.sin(t * 1.6 + cl.id) * 4;
+    c.globalAlpha = cl.done ? 0.25 : 0.82;
+    circ('#FFFFFF', cl.r * 0.62, rx - 30, cl.y + bob + 8); circ('#FFFFFF', cl.r * 0.78, rx, cl.y + bob); circ('#FFFFFF', cl.r * 0.6, rx + 34, cl.y + bob + 10);
+    c.globalAlpha = 1;
+    if (cl.done) { text('✔', rx, cl.y + bob + 8, '#2E7D32', 26, 'center'); continue; }
+    circS('#4FC3F7', cl.r + 8, rx, cl.y + bob, 2.4);
+    // anneau de progression : 3 s à tenir
+    const pr = Math.min(1, cl.hold / 3);
+    if (pr > 0) { c.beginPath(); c.arc(rx, cl.y + bob, cl.r + 14, -Math.PI / 2, -Math.PI / 2 + pr * Math.PI * 2); c.strokeStyle = '#00E676'; c.lineWidth = 6; c.stroke(); }
+    text(pr > 0 ? `${Math.max(0, 3 - cl.hold).toFixed(1)} s` : '☁️ 3 s', rx, cl.y + bob - 6, '#01579B', 16, 'center');
+  }
+}
+
+function drawSteams(level, camX, viewW) {
+  for (const st of level.steams) {
+    const rx = st.x - camX; if (rx < -140 || rx > viewW + 140) continue;
+    if (st.kind === 'alarm') {
+      const hot = st.phase === 'burst'; const warn = st.phase === 'warn';
+      fillRR('#CFD8DC', rx + st.w / 2 - 16, GROUND_Y_REF - 12, 32, 12, 4); strokeRR('#546E7A', rx + st.w / 2 - 16, GROUND_Y_REF - 12, 32, 12, 4, 1.8);
+      circ(hot ? '#FF1744' : warn ? '#FFB300' : '#B71C1C', 7, rx + st.w / 2, GROUND_Y_REF - 16);
+      if (hot) {
+        glow(rx + st.w / 2, GROUND_Y_REF - 20, 70, '#FF1744', 0.5);
+        c.globalAlpha = 0.55; fillR('#FF5252', rx, GROUND_Y_REF - st.h, st.w, st.h); c.globalAlpha = 1;
+        for (let k = 0; k < 3; k++) line('#FFFFFF', rx + 10 + k * 40, GROUND_Y_REF - 6, rx + 24 + k * 40, GROUND_Y_REF - st.h + 6, 3);
+        text('⚡', rx + st.w / 2, GROUND_Y_REF - st.h - 6, '#FFEB3B', 18, 'center');
+      } else if (warn) text('!', rx + st.w / 2, GROUND_Y_REF - 34, '#FFB300', 18, 'center');
+      continue;
+    }
+    fillRR('#90A4AE', rx - 2, GROUND_Y_REF - 8, st.w + 4, 8, 3); strokeRR('#455A64', rx - 2, GROUND_Y_REF - 8, st.w + 4, 8, 3, 1.6);
+    fillR('#37474F', rx + 8, GROUND_Y_REF - 10, st.w - 16, 3);
+    if (st.phase === 'warn') {
+      const blink = Math.sin(performance.now() / 55) > 0;
+      polyFill(blink ? '#FF5252' : '#FFB300', [[rx + st.w / 2, GROUND_Y_REF - 34], [rx + st.w / 2 + 11, GROUND_Y_REF - 14], [rx + st.w / 2 - 11, GROUND_Y_REF - 14]]);
+      text('!', rx + st.w / 2, GROUND_Y_REF - 28, '#FFFFFF', 12, 'center');
+    } else if (st.phase === 'burst') {
+      c.globalAlpha = 0.85;
+      polyFill('#F5FBFF', [[rx + 2, GROUND_Y_REF - 8], [rx - 6, GROUND_Y_REF - st.h * 0.5], [rx + 6, GROUND_Y_REF - st.h], [rx + st.w - 6, GROUND_Y_REF - st.h], [rx + st.w + 6, GROUND_Y_REF - st.h * 0.5], [rx + st.w - 2, GROUND_Y_REF - 8]]);
+      c.globalAlpha = 0.6; fillR('#B3E5FC', rx + 14, GROUND_Y_REF - st.h + 10, st.w - 28, st.h - 18); c.globalAlpha = 1;
+    }
+  }
+}
+
+function drawTowelSpring(sp, camX) {
+  const rx = sp.x - camX; const sq = sp.squash > 0 ? 8 : 0; const top = sp.y + sq; const gy = GROUND_Y_REF;
+  fillRR('#78909C', rx + 2, gy - 6, 36, 6, 3);
+  for (let k = 0; k < 3; k++) line('#B0BEC5', rx + 8, top + 8 + k * ((gy - 8 - top) / 3), rx + 32, top + 8 + (k + 0.5) * ((gy - 8 - top) / 3), 3);
+  fillRR('#F8BBD0', rx - 2, top - 6, 44, 10, 4); strokeRR('#AD1457', rx - 2, top - 6, 44, 10, 4, 1.6);
+  fillRR('#B3E5FC', rx + 1, top - 14, 38, 9, 4); strokeRR('#0277BD', rx + 1, top - 14, 38, 9, 4, 1.6);
+}
+
+function drawPolishSpring(sp, camX) {
+  const rx = sp.x - camX; const sq = sp.squash > 0 ? 7 : 0; const gy = GROUND_Y_REF;
+  fillRR('#E91E63', rx + 2, gy - 34 + sq, 36, 34 - sq, 8); strokeRR('#880E4F', rx + 2, gy - 34 + sq, 36, 34 - sq, 8, 2);
+  fillR('#F8BBD0', rx + 8, gy - 28 + sq, 6, 18 - sq);
+  fillRR('#37474F', rx + 12, gy - 50 + sq, 16, 18, 3); strokeRR('#102027', rx + 12, gy - 50 + sq, 16, 18, 3, 1.6);
+  text('💅', rx + 20, gy - 14 + sq, '#FFFFFF', 14, 'center');
+}
+
+function drawOilBottle(rx, by, t) {
+  glow(rx, by - 20, 34, '#FFD54F', 0.35);
+  fillRR('#FFB300', rx - 11, by - 32, 22, 32, 7); strokeRR('#8A5A00', rx - 11, by - 32, 22, 32, 7, 2);
+  fillRR('#6D4C41', rx - 5, by - 42, 10, 11, 2);
+  fillR('#FFF3B0', rx - 7, by - 22, 14, 10);
+  circ('#FFE082', 3, rx + Math.sin(t * 3) * 3, by - 48);
+}
+
+function drawHotStone(car, camX) {
+  const rx = car.x - camX; const cy = car.y + car.height / 2; const cx = rx + car.width / 2; const r = car.width / 2 - 1;
+  const t = performance.now() / 1000;
+  glow(cx, cy, r * 2.4, '#FF7043', 0.35);
+  c.save(); c.translate(cx, cy); c.rotate(-car.wheel * 0.5);
+  polyFill('#455A64', [[-r, 2], [-r * 0.7, -r * 0.8], [0, -r], [r * 0.8, -r * 0.6], [r, 4], [r * 0.5, r], [-r * 0.6, r * 0.9]]);
+  polyStroke('#263238', [[-r, 2], [-r * 0.7, -r * 0.8], [0, -r], [r * 0.8, -r * 0.6], [r, 4], [r * 0.5, r], [-r * 0.6, r * 0.9]], 2);
+  line('#FF7043', -r * 0.4, -r * 0.2, r * 0.3, r * 0.3, 2); line('#FF7043', r * 0.1, -r * 0.6, r * 0.5, -r * 0.1, 1.6);
+  c.restore();
+  for (let k = 0; k < 2; k++) { c.globalAlpha = 0.5; circ('#FFFFFF', 4 + k, cx + Math.sin(t * 3 + k * 2) * 4, cy - r - 4 - ((t * 24 + k * 10) % 18)); }
+  c.globalAlpha = 1;
+}
+
+function drawBathrobe(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  const step = Math.sin(t * 5 + en.id) * 3;
+  line('#FFCCBC', rx + 13, ry + h - 8, rx + 13 + step, ry + h, 3.4); line('#FFCCBC', rx + w - 13, ry + h - 8, rx + w - 13 - step, ry + h, 3.4);
+  fillRR('#F8BBD0', rx + 5, ry + 14, w - 10, h - 20, 8); strokeRR('#AD1457', rx + 5, ry + 14, w - 10, h - 20, 8, 2);
+  line('#AD1457', rx + w / 2, ry + 15, rx + w / 2 + 3, ry + h - 8, 1.6); fillR('#EC407A', rx + 7, ry + 28, w - 14, 3);
+  line('#F8BBD0', rx + w - 7, ry + 22, rx + w + 10, ry + 22 + Math.sin(t * 3) * 2, 5); // bras tendus : somnambule
+  circ('#FFCCBC', 9, rx + w / 2 + 2, ry + 9); fillRR('#FFFFFF', rx + w / 2 - 8, ry - 3, 20, 8, 4); strokeRR('#90A4AE', rx + w / 2 - 8, ry - 3, 20, 8, 4, 1.4); // serviette sur la tête
+  circ('#9CCC65', 3.6, rx + w / 2 - 1, ry + 9); circ('#9CCC65', 3.6, rx + w / 2 + 7, ry + 9); circS('#558B2F', 3.6, rx + w / 2 - 1, ry + 9, 1.2); circS('#558B2F', 3.6, rx + w / 2 + 7, ry + 9, 1.2); // concombres
+  text('z', rx + 4, ry - 2 - ((t * 18) % 10), '#FFFFFF', 11);
+  c.restore();
+}
+
+function drawClayMask(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const sq = Math.sin(t * 8 + en.id) * 1.6;
+  oval('#7CB342', rx, ry + 6 - sq, w, h - 6 + sq); ovalS('#33691E', rx, ry + 6 - sq, w, h - 6 + sq, 2);
+  oval('#9CCC65', rx + 6, ry + 10 - sq, w - 12, 8);
+  circ('#1B1B1B', 4, rx + w * 0.3, ry + 20); circ('#1B1B1B', 4, rx + w * 0.7, ry + 20); circ('#FFFFFF', 1.4, rx + w * 0.3 + 1, ry + 19); circ('#FFFFFF', 1.4, rx + w * 0.7 + 1, ry + 19);
+  line('#33691E', rx + w * 0.3, ry + 31, rx + w * 0.7, ry + 31, 2.4);
+  circ('#7CB342', 3, rx + 6, ry + h + 1); circ('#7CB342', 2.4, rx + w - 8, ry + h + 2);
+}
+
+function drawEsthet(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  const run = Math.sin(t * 14 + en.id) * 5;
+  line('#455A64', rx + 14, ry + h - 10, rx + 14 + run, ry + h, 3.4); line('#455A64', rx + w - 14, ry + h - 10, rx + w - 14 - run, ry + h, 3.4);
+  fillRR('#FFFFFF', rx + 6, ry + 14, w - 12, h - 22, 7); strokeRR('#26A69A', rx + 6, ry + 14, w - 12, h - 22, 7, 2);
+  fillR('#26A69A', rx + 10, ry + 22, w - 20, 3);
+  line('#FFCCBC', rx + w - 8, ry + 22, rx + w + 6, ry + 18 + Math.sin(t * 14) * 3, 3.2);
+  line('#CFD8DC', rx + w + 6, ry + 18 + Math.sin(t * 14) * 3, rx + w + 14, ry + 12, 2); // lime à ongles
+  circ('#FFCCBC', 8, rx + w / 2 + 2, ry + 9); polyFill('#26A69A', [[rx + w / 2 - 7, ry + 5], [rx + w / 2 + 11, ry + 5], [rx + w / 2 + 6, ry - 3], [rx + w / 2 - 2, ry - 3]]);
+  circ('#1B1B1B', 1.6, rx + w / 2 + 6, ry + 9); line('#C62828', rx + w / 2 + 3, ry + 13, rx + w / 2 + 8, ry + 13, 1.6);
+  text('!', rx + 2, ry - 2, '#FF5252', 14);
+  c.restore();
+}
+
+function drawSteamCloudEnemy(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const t = performance.now() / 1000;
+  const puff = Math.sin(t * 2 + en.id) * 2;
+  c.globalAlpha = 0.92;
+  circ('#FFFFFF', 12, rx + 12, ry + 14 + puff); circ('#FFFFFF', 15, rx + 28, ry + 12 - puff); circ('#F1F8FF', 11, rx + 42, ry + 16 + puff);
+  c.globalAlpha = 1;
+  circS('#B0BEC5', 15, rx + 28, ry + 12 - puff, 1.6);
+  circ('#1B1B1B', 2.2, rx + 22, ry + 12); circ('#1B1B1B', 2.2, rx + 34, ry + 12);
+  line('#37474F', rx + 19, ry + 7, rx + 25, ry + 9, 1.8); line('#37474F', rx + 37, ry + 7, rx + 31, ry + 9, 1.8);
+}
+
+function drawMasseuse(boss, rx, ry, w, h) {
+  const t = performance.now() / 1000; const st = boss.state;
+  const fall = st === 'FALL'; const slide = st === 'SLIDE'; const th = st === 'THROW';
+  c.save();
+  if (fall) { c.translate(rx + w / 2, ry + h); c.rotate(0.22); c.translate(-(rx + w / 2), -(ry + h)); }
+  if (slide) { c.translate(rx + w / 2, ry + h); c.rotate(-0.18); c.translate(-(rx + w / 2), -(ry + h)); }
+  const sw = (st === 'WALK') ? Math.sin(t * 9) * 5 : 0;
+  line('#455A64', rx + 24, ry + h - 22, rx + 24 + sw, ry + h, 5); line('#455A64', rx + w - 24, ry + h - 22, rx + w - 24 - sw, ry + h, 5);
+  fillRR('#FFFFFF', rx + 8, ry + 34, w - 16, h - 52, 14); strokeRR('#26A69A', rx + 8, ry + 34, w - 16, h - 52, 14, 3);
+  fillR('#26A69A', rx + 14, ry + 56, w - 28, 5);
+  fillRR('#F8BBD0', rx + w - 18, ry + 36, 12, 34, 5); strokeRR('#AD1457', rx + w - 18, ry + 36, 12, 34, 5, 1.6); // serviette sur l'épaule
+  // bras gauche : tient une bouteille d'huile quand elle lance
+  const ax = rx + 4; const ay = ry + (th ? 28 : 54 + Math.sin(t * 4) * 3);
+  line('#FFCCBC', rx + 12, ry + 44, ax, ay, 7);
+  fillRR('#FFB300', ax - 6, ay - 14, 12, 18, 4); strokeRR('#8A5A00', ax - 6, ay - 14, 12, 18, 4, 1.6);
+  line('#FFCCBC', rx + w - 12, ry + 44, rx + w + 2, ry + 58, 7);
+  circ('#FFCCBC', 17, rx + w / 2, ry + 20); circS('#D7A98C', 17, rx + w / 2, ry + 20, 1.6);
+  circ('#6D4C41', 11, rx + w / 2 + 2, ry + 0); circ('#6D4C41', 6, rx + w / 2 + 2, ry - 10); // chignon
+  fillR('#26A69A', rx + w / 2 - 17, ry + 9, 34, 5); // bandeau
+  if (fall) { text('x', rx + w / 2 - 6, ry + 26, '#1B1B1B', 12, 'center'); text('x', rx + w / 2 + 8, ry + 26, '#1B1B1B', 12, 'center'); }
+  else { circ('#1B1B1B', 2.4, rx + w / 2 - 6, ry + 21); circ('#1B1B1B', 2.4, rx + w / 2 + 7, ry + 21); line('#C62828', rx + w / 2 - 4, ry + 29, rx + w / 2 + 7, ry + 29, 2); }
+  if (slide) for (let k = 0; k < 3; k++) { c.globalAlpha = 0.6; oval('#FFD54F', rx + w - 4 + k * 18, ry + h - 6, 22, 6); } 
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+
+// ================================================================ monde 12 : l'hôpital
+function drawHospDecor(x, y, type) {
+  if (type === BgType.HOSP_BED) {
+    fillR('#90A4AE', x, y - 28, 6, 28); fillR('#90A4AE', x + 84, y - 28, 6, 28); fillR('#90A4AE', x, y - 38, 6, 14);
+    fillRR('#FFFFFF', x + 4, y - 26, 82, 12, 4); strokeRR('#90A4AE', x + 4, y - 26, 82, 12, 4, 1.6);
+    fillRR('#80DEEA', x + 28, y - 30, 58, 10, 4); circ('#90A4AE', 4, x + 8, y); circ('#90A4AE', 4, x + 82, y);
+  } else if (type === BgType.HOSP_DRIP) {
+    line('#90A4AE', x + 14, y, x + 14, y - 100, 3); line('#90A4AE', x + 2, y - 100, x + 26, y - 100, 3);
+    fillRR('#E1F5FE', x + 6, y - 98, 16, 26, 4); strokeRR('#4FC3F7', x + 6, y - 98, 16, 26, 4, 1.6); fillR('#4FC3F7', x + 8, y - 86, 12, 12);
+    line('#B3E5FC', x + 14, y - 72, x + 30, y - 40, 1.6);
+    circ('#90A4AE', 5, x + 14, y - 2);
+  } else {
+    fillRR('#FFFFFF', x, y - 40, 62, 56, 8); strokeRR('#90A4AE', x, y - 40, 62, 56, 8, 2);
+    fillR('#E53935', x + 24, y - 32, 14, 40); fillR('#E53935', x + 11, y - 19, 40, 14);
+  }
+}
+
+function drawPatients(level, camX, viewW) {
+  const t = performance.now() / 1000;
+  for (const pt of level.patients) {
+    const rx = pt.x - camX; if (rx < -120 || rx > viewW + 120) continue;
+    const sq = pt.squash > 0 ? 5 : 0; const gy = GROUND_Y_REF;
+    fillR('#90A4AE', rx, gy - 34, 5, 34); fillR('#90A4AE', rx + pt.w - 5, gy - 28, 5, 28);
+    fillRR('#FFFFFF', rx + 2, gy - 26 + sq, pt.w - 4, 14 - sq, 5); strokeRR('#90A4AE', rx + 2, gy - 26 + sq, pt.w - 4, 14 - sq, 5, 1.8);
+    circ('#90A4AE', 4, rx + 8, gy - 2); circ('#90A4AE', 4, rx + pt.w - 8, gy - 2);
+    // le patient : pâle et malade, puis rose et content
+    const col = pt.done ? '#FFCCBC' : '#C5E1A5';
+    fillRR(pt.done ? '#80DEEA' : '#B0BEC5', rx + 22, gy - 38 + sq, pt.w - 30, 16, 7); strokeRR('#546E7A', rx + 22, gy - 38 + sq, pt.w - 30, 16, 7, 1.6);
+    circ(col, 10, rx + 16, gy - 34 + sq); circS('#8D6E63', 10, rx + 16, gy - 34 + sq, 1.6);
+    if (pt.done) { circ('#1B1B1B', 1.6, rx + 13, gy - 36 + sq); circ('#1B1B1B', 1.6, rx + 19, gy - 36 + sq); line('#C62828', rx + 12, gy - 30 + sq, rx + 20, gy - 30 + sq, 1.6); fillR('#FFFFFF', rx + 8, gy - 46 + sq, 16, 6); }
+    else {
+      line('#1B1B1B', rx + 11, gy - 36 + sq, rx + 15, gy - 35 + sq, 1.6); line('#1B1B1B', rx + 17, gy - 35 + sq, rx + 21, gy - 36 + sq, 1.6);
+      line('#C62828', rx + 12, gy - 29 + sq, rx + 20, gy - 31 + sq, 1.6);
+      fillR('#FFFFFF', rx + 8, gy - 46 + sq, 16, 6); fillR('#E53935', rx + 15, gy - 46 + sq, 2, 6);
+      text('🌡️', rx + pt.w / 2 + 6, gy - 56 - Math.sin(t * 3 + pt.id) * 2, '#FFFFFF', 14, 'center');
+      text('SAUTE !', rx + pt.w / 2, gy - 72, '#00838F', 13, 'center');
+    }
+  }
+}
+
+function drawBedSpring(sp, camX) {
+  const rx = sp.x - camX; const sq = sp.squash > 0 ? 8 : 0; const top = sp.y + sq; const gy = GROUND_Y_REF;
+  fillRR('#78909C', rx + 2, gy - 6, 36, 6, 3);
+  for (let k = 0; k < 3; k++) line('#B0BEC5', rx + 8, top + 8 + k * ((gy - 8 - top) / 3), rx + 32, top + 8 + (k + 0.5) * ((gy - 8 - top) / 3), 3);
+  fillRR('#FFFFFF', rx - 4, top - 6, 48, 12, 5); strokeRR('#546E7A', rx - 4, top - 6, 48, 12, 5, 1.8);
+  fillRR('#80DEEA', rx + 12, top - 9, 30, 8, 4);
+}
+
+function drawDefibSpring(sp, camX) {
+  const rx = sp.x - camX; const sq = sp.squash > 0 ? 6 : 0; const gy = GROUND_Y_REF;
+  fillRR('#E53935', rx - 2, gy - 30 + sq, 44, 30 - sq, 6); strokeRR('#7F0000', rx - 2, gy - 30 + sq, 44, 30 - sq, 6, 2);
+  fillR('#FFFFFF', rx + 15, gy - 26 + sq, 10, 20 - sq); fillR('#FFFFFF', rx + 10, gy - 21 + sq, 20, 10 - sq * 0.5);
+  circ('#FFEB3B', 5, rx + 6, gy - 34 + sq); circ('#FFEB3B', 5, rx + 34, gy - 34 + sq);
+  text('⚡', rx + 20, gy - 42 + sq, '#FFEB3B', 16, 'center');
+}
+
+function drawGurney(car, camX) {
+  const rx = car.x - camX; const ry = car.y; const w = car.width; const h = car.height;
+  oval('rgba(0,0,0,0.2)', rx + 4, ry + h - 3, w - 8, 6);
+  fillRR('#ECEFF1', rx, ry + 6, w, 12, 5); strokeRR('#546E7A', rx, ry + 6, w, 12, 5, 2);
+  fillRR('#80DEEA', rx + 18, ry + 1, w - 20, 10, 5); strokeRR('#00838F', rx + 18, ry + 1, w - 20, 10, 5, 1.6);
+  circ('#FFCCBC', 7, rx + 10, ry + 6); // la tête du patient, qui regarde, effaré
+  line('#546E7A', rx + 18, ry + 18, rx + 18, ry + h - 4, 2.4); line('#546E7A', rx + w - 18, ry + 18, rx + w - 18, ry + h - 4, 2.4);
+  for (const wx of [rx + 18, rx + w - 18]) { circ('#37474F', 6, wx, ry + h - 4); circ('#B0BEC5', 2, wx, ry + h - 4); }
+  line('#546E7A', rx + w, ry + 8, rx + w + 8, ry - 2, 2.4);
+}
+
+function drawNurse(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  const run = Math.sin(t * 16 + en.id) * 6;
+  line('#FFFFFF', rx + 14, ry + h - 10, rx + 14 + run, ry + h, 3.4); line('#FFFFFF', rx + w - 14, ry + h - 10, rx + w - 14 - run, ry + h, 3.4);
+  polyFill('#F8BBD0', [[rx + 8, ry + 14], [rx + w - 8, ry + 14], [rx + w - 4, ry + h - 8], [rx + 4, ry + h - 8]]); polyStroke('#AD1457', [[rx + 8, ry + 14], [rx + w - 8, ry + 14], [rx + w - 4, ry + h - 8], [rx + 4, ry + h - 8]], 2);
+  line('#FFCCBC', rx + w - 8, ry + 22, rx + w + 8, ry + 20 + Math.sin(t * 16) * 3, 3.2);
+  fillRR('#FFFFFF', rx + w + 4, ry + 12 + Math.sin(t * 16) * 3, 12, 14, 2); fillR('#E53935', rx + w + 9, ry + 14 + Math.sin(t * 16) * 3, 2, 10); // seringue brandie
+  circ('#FFCCBC', 8, rx + w / 2 + 2, ry + 9); fillRR('#FFFFFF', rx + w / 2 - 7, ry - 3, 18, 7, 3); strokeRR('#90A4AE', rx + w / 2 - 7, ry - 3, 18, 7, 3, 1.2); fillR('#E53935', rx + w / 2 + 1, ry - 2, 2, 5);
+  circ('#1B1B1B', 1.6, rx + w / 2 + 6, ry + 9); line('#C62828', rx + w / 2 + 2, ry + 14, rx + w / 2 + 8, ry + 14, 1.6);
+  text('!', rx + 2, ry - 2, '#FF5252', 14);
+  c.restore();
+}
+
+function drawMadDoc(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  fillRR('#FFFFFF', rx + 3, ry + 12, w - 6, h - 12, 7); strokeRR('#546E7A', rx + 3, ry + 12, w - 6, h - 12, 7, 2);
+  fillR('#80DEEA', rx + w / 2 - 3, ry + 14, 6, h - 14);
+  circ('#FFCCBC', 9, rx + w / 2, ry + 7); // cheveux en pétard
+  for (let k = -2; k <= 2; k++) line('#ECEFF1', rx + w / 2 + k * 3, ry - 1, rx + w / 2 + k * 5, ry - 9 + Math.sin(t * 10 + k) * 2, 2);
+  circ('#FFFFFF', 3.4, rx + w / 2 - 3, ry + 6); circ('#FFFFFF', 3.4, rx + w / 2 + 5, ry + 6); circ('#1B1B1B', 1.2, rx + w / 2 - 3 + Math.sin(t * 8), ry + 6); circ('#1B1B1B', 1.2, rx + w / 2 + 5 + Math.cos(t * 8), ry + 6);
+  circS('#546E7A', 3.4, rx + w / 2 - 3, ry + 6, 1); circS('#546E7A', 3.4, rx + w / 2 + 5, ry + 6, 1);
+  line('#C62828', rx + w / 2 - 3, ry + 12, rx + w / 2 + 5, ry + 12, 1.8);
+  fillR('#CFD8DC', rx + w - 4, ry + 18, 14, 3); fillR('#E53935', rx + w - 4, ry + 17, 4, 5); // grosse seringue
+  c.restore();
+}
+
+function drawMicrobe(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const t = performance.now() / 1000;
+  const cx = rx + 22; const cy = ry + 16 + Math.sin(t * 3 + en.id) * 3;
+  for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + t; line('#558B2F', cx + Math.cos(a) * 12, cy + Math.sin(a) * 12, cx + Math.cos(a) * 19, cy + Math.sin(a) * 19, 3); circ('#9CCC65', 3, cx + Math.cos(a) * 20, cy + Math.sin(a) * 20); }
+  circ('#8BC34A', 14, cx, cy); circS('#33691E', 14, cx, cy, 2);
+  circ('#FFFFFF', 3.6, cx - 5, cy - 2); circ('#FFFFFF', 3.6, cx + 5, cy - 2); circ('#1B1B1B', 1.6, cx - 5, cy - 2); circ('#1B1B1B', 1.6, cx + 5, cy - 2);
+  line('#33691E', cx - 6, cy + 6, cx + 6, cy + 6, 2);
+}
+
+function drawSurgeon(boss, rx, ry, w, h) {
+  const t = performance.now() / 1000; const st = boss.state;
+  const crash = st === 'CRASH'; const dash = st === 'DASH'; const wind = st === 'WINDUP'; const th = st === 'THROW';
+  c.save();
+  if (crash) { c.translate(rx + w / 2, ry + h); c.rotate(0.25); c.translate(-(rx + w / 2), -(ry + h)); }
+  if (dash) { c.translate(rx + w / 2, ry + h); c.rotate(-0.22); c.translate(-(rx + w / 2), -(ry + h)); }
+  const sw = (st === 'WALK') ? Math.sin(t * 9) * 5 : dash ? Math.sin(t * 30) * 8 : 0;
+  line('#00838F', rx + 24, ry + h - 22, rx + 24 + sw, ry + h, 5); line('#00838F', rx + w - 24, ry + h - 22, rx + w - 24 - sw, ry + h, 5);
+  fillRR('#26C6DA', rx + 8, ry + 34, w - 16, h - 52, 12); strokeRR('#006064', rx + 8, ry + 34, w - 16, h - 52, 12, 3);
+  fillR('#B2EBF2', rx + 14, ry + 56, w - 28, 4);
+  fillRR('#C62828', rx + 12, ry + 44, 14, 24, 4); // tablier éclaboussé
+  circ('#C62828', 3, rx + 40, ry + 50); circ('#C62828', 2.4, rx + 50, ry + 62);
+  // bras : scalpel levé quand il lance
+  const ax = rx + 2; const ay = ry + (th ? 24 : 56 + Math.sin(t * 4) * 3);
+  line('#FFCCBC', rx + 12, ry + 44, ax, ay, 7);
+  fillR('#ECEFF1', ax - 3, ay - 22, 6, 22); polyFill('#CFD8DC', [[ax - 3, ay - 22], [ax + 3, ay - 22], [ax, ay - 32]]);
+  line('#FFCCBC', rx + w - 12, ry + 44, rx + w + 2, ry + 58, 7);
+  circ('#FFCCBC', 16, rx + w / 2, ry + 20); circS('#D7A98C', 16, rx + w / 2, ry + 20, 1.6);
+  fillRR('#26C6DA', rx + w / 2 - 17, ry - 4, 34, 14, 7); strokeRR('#006064', rx + w / 2 - 17, ry - 4, 34, 14, 7, 2); // calot
+  const mk = wind ? (Math.sin(t * 30) > 0 ? '#FF5252' : '#FFFFFF') : '#B2EBF2';
+  fillRR(mk, rx + w / 2 - 14, ry + 22, 28, 12, 5); strokeRR('#006064', rx + w / 2 - 14, ry + 22, 28, 12, 5, 1.6); // masque
+  if (crash) { text('x', rx + w / 2 - 6, ry + 20, '#1B1B1B', 12, 'center'); text('x', rx + w / 2 + 8, ry + 20, '#1B1B1B', 12, 'center'); }
+  else { circ('#FFFFFF', 4.4, rx + w / 2 - 6, ry + 17); circ('#FFFFFF', 4.4, rx + w / 2 + 7, ry + 17); circ('#1B1B1B', 1.8, rx + w / 2 - 6 + Math.sin(t * 9), ry + 17); circ('#1B1B1B', 1.8, rx + w / 2 + 7 + Math.cos(t * 9), ry + 17); }
+  c.restore();
+}
+
+
+// ================================================================ monde 11 : le parc à balles
+function drawPlayDecor(x, y, type) {
+  if (type === BgType.PLAY_SLIDE) {
+    fillR('#42A5F5', x, y - 100, 8, 100); fillR('#42A5F5', x + 34, y - 100, 8, 100); fillR('#FFEE58', x - 4, y - 104, 50, 8);
+    for (let k = 1; k < 5; k++) line('#1E88E5', x + 4, y - 100 + k * 20, x + 38, y - 100 + k * 20, 3);
+    polyFill('#EF5350', [[x + 42, y - 100], [x + 110, y], [x + 80, y], [x + 42, y - 76]]); polyStroke('#B71C1C', [[x + 42, y - 100], [x + 110, y], [x + 80, y], [x + 42, y - 76]], 2);
+  } else if (type === BgType.PLAY_FRAME) {
+    const cols = ['#EF5350', '#FFEE58', '#42A5F5', '#66BB6A'];
+    for (let k = 0; k < 3; k++) for (let j = 0; j <= k; j++) { fillRR(cols[(k + j) % 4], x + j * 36 - k * 18 + 36, y - 34 - k * 34, 32, 32, 6); strokeRR('rgba(0,0,0,0.3)', x + j * 36 - k * 18 + 36, y - 34 - k * 34, 32, 32, 6, 2); }
+  } else {
+    const cols = ['#EF5350', '#42A5F5', '#FFEE58', '#66BB6A', '#AB47BC'];
+    fillRR('#7E57C2', x, y - 26, 110, 26, 5); strokeRR('#4527A0', x, y - 26, 110, 26, 5, 2);
+    for (let k = 0; k < 11; k++) { circ(cols[k % 5], 6, x + 8 + k * 9, y - 28 - (k % 2) * 4); circS('rgba(0,0,0,0.25)', 6, x + 8 + k * 9, y - 28 - (k % 2) * 4, 1); }
+  }
+}
+
+function drawSlides(level, camX, viewW) {
+  const t = performance.now() / 1000;
+  for (const sl of level.slides) {
+    const x0 = sl.from * TILE_SIZE - camX; const x1 = (sl.to + 1) * TILE_SIZE - camX;
+    if (x1 < -20 || x0 > viewW + 20) continue;
+    fillR('#FF7043', x0, GROUND_Y_REF - 5, x1 - x0, 5); fillR('#FFAB91', x0, GROUND_Y_REF - 5, x1 - x0, 2);
+    for (let k = 0; k < Math.floor((x1 - x0) / 36); k++) {
+      const cx = x0 + 10 + ((k * 36 + t * 120) % (x1 - x0 - 20));
+      polyFill('#FFEB3B', [[cx, GROUND_Y_REF - 4], [cx + 9, GROUND_Y_REF - 4], [cx + 15, GROUND_Y_REF - 14], [cx + 6, GROUND_Y_REF - 14]]);
+    }
+    text('TOBOGGAN ➜', x0 + 4, GROUND_Y_REF - 24, '#E64A19', 12);
+  }
+}
+
+function drawTramp(sp, camX) {
+  const rx = sp.x - camX; const sq = sp.squash > 0 ? 8 : 0; const top = sp.y + sq; const gy = GROUND_Y_REF;
+  fillRR('#455A64', rx - 2, gy - 6, 44, 6, 3);
+  line('#90A4AE', rx + 2, top + 8, rx + 2, gy - 6, 3); line('#90A4AE', rx + 38, top + 8, rx + 38, gy - 6, 3);
+  fillRR(sp.counted ? '#9E9E9E' : '#42A5F5', rx - 6, top - 4, 52, 10, 5); strokeRR('#0D47A1', rx - 6, top - 4, 52, 10, 5, 1.8);
+  fillRR(sp.counted ? '#BDBDBD' : '#FFEE58', rx - 6, top - 2, 52, 4, 2);
+  text(sp.counted ? '✔' : '⭐', rx + 20, top - 12, '#FFFFFF', 14, 'center');
+}
+
+function drawBigBall(car, camX) {
+  const cx = car.x - camX + car.width / 2; const cy = car.y + car.height / 2; const r = car.width / 2;
+  oval('rgba(0,0,0,0.2)', cx - r + 4, car.y + car.height - 4, car.width - 8, 6);
+  c.save(); c.translate(cx, cy); c.rotate(-car.wheel * 0.4);
+  circ('#FFFFFF', r, 0, 0);
+  const cols = ['#EF5350', '#42A5F5', '#FFEE58', '#66BB6A'];
+  for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r, k * Math.PI / 2, k * Math.PI / 2 + Math.PI / 4); c.closePath(); c.fillStyle = cols[k]; c.fill(); }
+  circS('#37474F', r, 0, 0, 2.2); circ('#FFFFFF', 4, 0, 0);
+  c.restore();
+}
+
+function drawKidRun(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const dir = en.vx >= 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+  const run = Math.sin(t * 16 + en.id) * 6;
+  line('#1565C0', rx + 14, ry + h - 10, rx + 14 + run, ry + h, 3.6); line('#1565C0', rx + w - 14, ry + h - 10, rx + w - 14 - run, ry + h, 3.6);
+  fillRR('#FF7043', rx + 7, ry + 14, w - 14, h - 24, 7); strokeRR('#BF360C', rx + 7, ry + 14, w - 14, h - 24, 7, 2);
+  line('#FFCCBC', rx + w - 8, ry + 20, rx + w + 8, ry + 10 + Math.sin(t * 16) * 4, 3.4); line('#FFCCBC', rx + 8, ry + 20, rx - 6, ry + 12 - Math.sin(t * 16) * 4, 3.4); // bras en l'air
+  circ('#FFCCBC', 9, rx + w / 2 + 2, ry + 8); polyFill('#FFEB3B', [[rx + w / 2 - 6, ry + 1], [rx + w / 2 + 10, ry + 1], [rx + w / 2 + 2, ry - 8]]);
+  circ('#1B1B1B', 1.7, rx + w / 2 + 6, ry + 8); circ('#C62828', 3, rx + w / 2 + 4, ry + 13);
+  text('!!', rx + 2, ry - 2, '#FF5252', 13);
+  c.restore();
+}
+
+function drawBallMon(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  const cols = ['#EF5350', '#42A5F5', '#AB47BC']; const col = cols[en.id % 3]; const cx = rx + w / 2; const cy = ry + h / 2 + 2;
+  const r = Math.max(w, h) / 2;
+  oval('rgba(0,0,0,0.18)', rx, ry + h - 3, w, 6);
+  circ(col, r, cx, cy); circS('rgba(0,0,0,0.35)', r, cx, cy, 2); circ('rgba(255,255,255,0.6)', r * 0.25, cx - r * 0.4, cy - r * 0.45);
+  circ('#FFFFFF', 4, cx - 5, cy - 2); circ('#FFFFFF', 4, cx + 5, cy - 2); circ('#1B1B1B', 1.8, cx - 5 + Math.sin(t * 6), cy - 2); circ('#1B1B1B', 1.8, cx + 5 + Math.sin(t * 6), cy - 2);
+  line('#1B1B1B', cx - 6, cy + 6, cx - 2, cy + 9, 1.8); line('#1B1B1B', cx - 2, cy + 9, cx + 2, cy + 6, 1.8); line('#1B1B1B', cx + 2, cy + 6, cx + 6, cy + 9, 1.8);
+}
+
+function drawBalloonEnemy(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const t = performance.now() / 1000;
+  const cx = rx + 24; const cy = ry + 14 + Math.sin(t * 2.4 + en.id) * 3;
+  line('#90A4AE', cx, cy + 16, cx + Math.sin(t * 3) * 4, cy + 36, 1.6);
+  polyFill('#E91E63', [[cx, cy + 14], [cx - 4, cy + 20], [cx + 4, cy + 20]]);
+  oval('#FF4081', cx - 17, cy - 18, 34, 36); ovalS('#880E4F', cx - 17, cy - 18, 34, 36, 2); circ('rgba(255,255,255,0.65)', 4, cx - 8, cy - 8);
+  circ('#FFFFFF', 3.6, cx - 5, cy - 1); circ('#FFFFFF', 3.6, cx + 5, cy - 1); circ('#1B1B1B', 1.6, cx - 5, cy - 1); circ('#1B1B1B', 1.6, cx + 5, cy - 1);
+  line('#1B1B1B', cx - 9, cy - 7, cx - 3, cy - 4, 1.8); line('#1B1B1B', cx + 9, cy - 7, cx + 3, cy - 4, 1.8);
+}
+
+function drawClown(boss, rx, ry, w, h) {
+  const t = performance.now() / 1000; const st = boss.state;
+  const jump = st === 'JUMP'; const dizzy = st === 'DIZZY'; const jug = st === 'JUGGLE';
+  c.save();
+  if (dizzy) { c.translate(rx + w / 2, ry + h); c.rotate(0.2); c.translate(-(rx + w / 2), -(ry + h)); }
+  const sw = st === 'WALK' ? Math.sin(t * 8) * 5 : 0;
+  fillRR('#EF5350', rx + 6, ry + h - 18 + (jump ? -6 : 0), 26, 18, 8); fillRR('#42A5F5', rx + w - 32, ry + h - 18 + (jump ? -6 : 0), 26, 18, 8); // gros souliers
+  line('#FFEE58', rx + 22, ry + h - 28, rx + 22 + sw, ry + h - 14, 6); line('#66BB6A', rx + w - 22, ry + h - 28, rx + w - 22 - sw, ry + h - 14, 6);
+  polyFill('#AB47BC', [[rx + 14, ry + 44], [rx + w - 14, ry + 44], [rx + w - 6, ry + h - 26], [rx + 6, ry + h - 26]]); polyStroke('#4A148C', [[rx + 14, ry + 44], [rx + w - 14, ry + 44], [rx + w - 6, ry + h - 26], [rx + 6, ry + h - 26]], 3);
+  for (let k = 0; k < 3; k++) circ(['#FFEE58', '#66BB6A', '#EF5350'][k], 5, rx + 22 + k * 18, ry + 62 + (k % 2) * 8);
+  const ay = jug ? ry + 22 + Math.sin(t * 14) * 6 : ry + 62;
+  line('#FFFFFF', rx + 12, ry + 50, rx - 2, ay, 7); line('#FFFFFF', rx + w - 12, ry + 50, rx + w + 2, ay, 7);
+  if (jug) for (let k = 0; k < 3; k++) circ(['#EF5350', '#42A5F5', '#FFEE58'][k], 8, rx + w / 2 + Math.cos(t * 6 + k * 2.1) * 34, ry - 6 + Math.sin(t * 6 + k * 2.1) * 14);
+  circ('#FFFFFF', 22, rx + w / 2, ry + 28); circS('#BDBDBD', 22, rx + w / 2, ry + 28, 2); // visage blanc
+  circ('#EF5350', 11, rx + w / 2 - 28, ry + 12); circ('#EF5350', 11, rx + w / 2 + 28, ry + 12); circ('#66BB6A', 10, rx + w / 2 - 24, ry + 4); circ('#66BB6A', 10, rx + w / 2 + 24, ry + 4); // cheveux
+  polyFill('#42A5F5', [[rx + w / 2 - 14, ry + 10], [rx + w / 2 + 14, ry + 10], [rx + w / 2, ry - 22]]); polyStroke('#0D47A1', [[rx + w / 2 - 14, ry + 10], [rx + w / 2 + 14, ry + 10], [rx + w / 2, ry - 22]], 2); // chapeau pointu
+  circ('#FFEE58', 4, rx + w / 2, ry - 22);
+  circ('#EF5350', 6, rx + w / 2, ry + 30); // nez rouge
+  if (dizzy) { text('@', rx + w / 2 - 8, ry + 26, '#1B1B1B', 14, 'center'); text('@', rx + w / 2 + 9, ry + 26, '#1B1B1B', 14, 'center'); }
+  else { circ('#1B1B1B', 2.6, rx + w / 2 - 9, ry + 24); circ('#1B1B1B', 2.6, rx + w / 2 + 9, ry + 24); }
+  line('#C62828', rx + w / 2 - 10, ry + 40, rx + w / 2 + 10, ry + 38, 3);
+  c.restore();
 }

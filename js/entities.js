@@ -321,8 +321,8 @@ export class Car {
     this.x = o.x;
     this.y = o.y;
     this.kind = o.kind ?? 'car'; // 'car', 'truck' ou 'vacuum' (aspirateur robot)
-    this.width = o.width ?? (this.kind === 'truck' ? 196 : this.kind === 'vacuum' ? 78 : 118);
-    this.height = o.height ?? (this.kind === 'truck' ? 76 : this.kind === 'vacuum' ? 24 : 46);
+    this.width = o.width ?? (this.kind === 'truck' ? 196 : this.kind === 'vacuum' ? 78 : this.kind === 'stone' ? 36 : this.kind === 'gurney' ? 104 : this.kind === 'bigball' ? 44 : 118);
+    this.height = o.height ?? (this.kind === 'truck' ? 76 : this.kind === 'vacuum' ? 24 : this.kind === 'stone' ? 34 : this.kind === 'gurney' ? 34 : this.kind === 'bigball' ? 44 : 46);
     this.vx = o.vx;
     this.color = o.color;
     this.active = true;
