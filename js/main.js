@@ -7,8 +7,8 @@ import { APP_VERSION, APP_DATE } from './version.js';
 import { TRACKS, WORLD_LABELS } from './music.js';
 import { SpeechHelper } from './speech.js';
 import {
-  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, isDevMode, setDevMode, levelStars, heroSummary,
-  isLevelUnlocked, encodeDefi, decodeDefi, formatTime,
+  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, isDevMode, setDevMode, levelStars, heroSummary, towerStars,
+  saveProgress, isLevelUnlocked, encodeDefi, decodeDefi, formatTime,
 } from './progress.js';
 import { drawShareCard, canvasToBlob, nativeShare, copyText } from './share.js';
 
@@ -86,8 +86,8 @@ function toggleMute() {
 }
 // ------------------------------------------------------------------ mode enfant (sans gros mots), activé par défaut
 const KID_KEY = 'sebgame.kid.v1';
-let kidMode = true;
-try { kidMode = localStorage.getItem(KID_KEY) !== '0'; } catch { /* stockage indisponible */ }
+let kidMode = false;
+try { kidMode = localStorage.getItem(KID_KEY) === '1'; } catch { /* stockage indisponible */ }
 function syncKid() {
   speech.kidMode = kidMode;
   for (const btn of [$('#menu-kid'), $('#btn-kid')]) {
@@ -100,6 +100,7 @@ function syncKid() {
 function toggleKid() {
   audio.unlock();
   kidMode = !kidMode;
+  if (typeof engine !== 'undefined' && engine) engine.kid = kidMode;
   try { localStorage.setItem(KID_KEY, kidMode ? '1' : '0'); } catch { /* ignore */ }
   syncKid();
   toast(kidMode ? '👶 Mode enfant activé' : 'Mode enfant désactivé', { duration: 1600 });
@@ -182,11 +183,30 @@ function buildMenu() {
 
 function refreshCardStats() {
   progress = loadProgress();
-  for (const card of el.grid.children) {
-    const sum = heroSummary(progress, card.dataset.hero);
-    card.querySelector('.card-stats').textContent = `★ ${sum.stars}/${sum.maxStars}${sum.best ? ` · ${sum.best} pts` : ''}`;
-  }
+  const sum = heroSummary(progress, '');
+  for (const card of el.grid.children) card.querySelector('.card-stats').textContent = ''; // les étoiles sont celles du joueur, pas du personnage
+  const sb = $('#stars-open');
+  if (sb) sb.textContent = `★ ${sum.stars}/${sum.maxStars}`;
 }
+
+// ------------------------------------------------------------------ tableau des étoiles (commun à tous les personnages)
+function openStars() {
+  progress = loadProgress();
+  const ts = towerStars(progress);
+  const g = $('#stars-grid');
+  g.textContent = '';
+  for (const lv of LEVELS) {
+    const st = levelStars(progress, '', lv.id);
+    const a = document.createElement('span'); a.className = 'sg-name'; a.textContent = `${lv.n}. ${lv.name}`;
+    const b = document.createElement('span'); b.className = 'sg-st'; b.innerHTML = starsHtml(st);
+    g.append(a, b);
+    if (lv.n <= 14 && st.some((x) => !x)) { a.classList.add('sg-miss'); }
+  }
+  $('#stars-sub').textContent = `${ts.count}/${ts.need} étoiles des 14 premiers mondes. Elles sont à toi, quel que soit le personnage.`;
+  $('#dlg-stars').hidden = false;
+}
+$('#stars-open').addEventListener('click', openStars);
+$('#stars-close').addEventListener('click', () => { $('#dlg-stars').hidden = true; });
 
 // ------------------------------------------------------------------ niveaux (choix après le héros)
 const starsHtml = (arr) => arr.map((on) => `<span class="${on ? 'on' : ''}">★</span>`).join('');
@@ -210,7 +230,7 @@ function openLevels(h, { push = true } = {}) {
   for (const lv of LEVELS) {
     const unlocked = isLevelUnlocked(progress, lv.id);
     const stars = levelStars(progress, h.id, lv.id);
-    const best = progress.heroes[h.id]?.levels[lv.id]?.score || 0;
+    const best = progress.player.levels[lv.id]?.score || 0;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'level-card';
@@ -472,6 +492,21 @@ function updateHud() {
     el.hudHidden.hidden = !hd;
     if (hd) { el.hudHidden.textContent = hd.icon; el.hudHidden.classList.toggle('found', engine.hiddenFound); el.hudHidden.title = hd.name; }
   }
+  {
+    const tm = $('#hud-timer');
+    const on = engine.timerActive();
+    if (tm.hidden === on) tm.hidden = !on;
+    if (on) {
+      const s = Math.ceil(engine.timeLeft);
+      const key = s;
+      if (key !== hud.tmr) {
+        hud.tmr = key;
+        tm.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        tm.classList.toggle('warn', s <= 60 && s > 30);
+        tm.classList.toggle('crit', s <= 30);
+      }
+    }
+  }
   const [txt, cls] = traitStatus();
   if (txt !== hud.trait) {
     hud.trait = txt;
@@ -484,7 +519,7 @@ function updateHud() {
 }
 
 function resetHudCache() {
-  Object.assign(hud, { level: '', lives: -1, hearts: -1, score: -1, pigs: -1, trait: '', cls: '' });
+  Object.assign(hud, { tmr: -1, level: '', lives: -1, hearts: -1, score: -1, pigs: -1, trait: '', cls: '' });
 }
 
 // ------------------------------------------------------------------ boucle de jeu
@@ -507,6 +542,7 @@ function frame(now) {
 
 function onLevelDone(stats) {
   const r = recordLevel(hero.id, stats);
+  if (stats.level === 'pdg') { const tp = loadProgress(); tp.tower ||= { cp: 0 }; tp.tower.cp = 0; saveProgress(tp); }
   results[stats.level] = { stats, r };
   progress = loadProgress();
   // niveau 1 fini : la partie enchaîne sur le 2, on annonce juste le résultat
@@ -539,7 +575,7 @@ function showGameOver() {
   releaseAllInputs();
   recordScore(hero.id, engine.score);
   backLabel();
-  $('#over-sub').textContent = `Vies épuisées ! ${hero.displayName} a succombé !`;
+  $('#over-sub').textContent = engine.timeUp ? '⏱ Temps écoulé ! Les 4 minutes sont passées.' : `Vies épuisées ! ${hero.displayName} a succombé !`;
   $('#over-score').textContent = `SCORE: ${engine.score}`;
   $('#over-pigs').textContent = `PIÈCES: ${engine.coinCount}`;
   setNote($('#over-note'), defiNote(engine.score));
@@ -649,12 +685,17 @@ function releaseWakeLock() {
 
 function startGame(h, opts = {}) {
   audio.unlock(); // geste utilisateur : autorise l'audio
+  let towerCp = 0;
+  if ((opts.level || 'prairie') === 'pdg') {
+    const cp = loadProgress().tower?.cp || 0;
+    if (cp > 0) towerCp = window.confirm(`Reprendre au point de passage (salle ${cp + 3}) ?\nOK = reprendre · Annuler = repartir du début`) ? cp : 0;
+  }
   speech.prime();
   hero = h;
   run = { level: opts.level || 'prairie', seed: opts.seed ?? null, defi: opts.defi || null, from: opts.from || 'menu' };
   results = {};
   engine = new GameEngine(h, audio, () => speech.speakDeathPhrase(), {
-    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi,
+    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; if (n > (p.tower.cp || 0)) { p.tower.cp = n; saveProgress(p); } }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need,
   });
   overShown = false;
   winShown = false;
@@ -886,3 +927,60 @@ showVersion();
     }
   });
 }
+
+
+// ------------------------------------------------------------------ clavier de code (escape game)
+const KP_COLS = ['#E53935', '#1E88E5', '#43A047', '#FDD835'];
+const KP_EMO = ['🟥', '🟦', '🟩', '🟨'];
+let kpShown = false; let kpBuf = '';
+function kpRender() {
+  const L = engine.level;
+  $('#kp-sheet').textContent = '📄 Feuille du boss : saisis les chiffres dans l\'ordre ' + (L.order || []).map((i) => KP_EMO[i]).join(' ');
+  $('#kp-legend').innerHTML = L.clues.map((q) => `<span class="kp-chip${q.got ? '' : ' empty'}" style="${q.got ? 'background:' + KP_COLS[q.idx] : ''}">${q.got ? q.digit : '?'}</span>`).join('');
+  $('#kp-display').innerHTML = [0, 1, 2, 3].map((i) => `<span class="kp-chip">${kpBuf[i] ?? '_'}</span>`).join('');
+}
+function openKeypad() {
+  kpShown = true; kpBuf = ''; paused = true; releaseAllInputs();
+  $('#kp-msg').textContent = engine.kid ? 'Essais illimités.' : '3 erreurs et l\'alarme se déclenche !';
+  const pad = $('#kp-pad'); pad.innerHTML = '';
+  [...'1234567890', '⌫'].forEach((k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = k;
+    b.addEventListener('click', () => kpKey(k)); pad.appendChild(b);
+  });
+  kpRender(); $('#dlg-keypad').hidden = false;
+}
+function closeKeypad() {
+  kpShown = false; $('#dlg-keypad').hidden = true; engine.closeKeypad(); paused = false; lastTs = 0; releaseAllInputs();
+}
+function kpKey(k) {
+  if (k === '⌫') kpBuf = kpBuf.slice(0, -1);
+  else if (kpBuf.length < 4) kpBuf += k;
+  kpRender();
+  if (kpBuf.length === 4) {
+    const r = engine.keypadSubmit(kpBuf);
+    if (r.ok) { setTimeout(closeKeypad, 350); return; }
+    if (r.alarm) { $('#kp-msg').textContent = '🚨 ALARME !'; setTimeout(closeKeypad, 700); return; }
+    kpBuf = ''; kpRender();
+    $('#kp-msg').textContent = engine.kid ? 'Raté, réessaie !' : `Code faux. Encore ${r.left} essai${r.left > 1 ? 's' : ''}.`;
+  }
+}
+$('#kp-close').addEventListener('click', closeKeypad);
+document.addEventListener('keydown', (e) => {
+  if (!kpShown) return;
+  if (/^[0-9]$/.test(e.key)) kpKey(e.key); else if (e.key === 'Backspace') kpKey('⌫'); else if (e.key === 'Escape') closeKeypad();
+});
+setInterval(() => { if (running && engine && engine.keypadOpen && !kpShown) openKeypad(); }, 100);
+
+
+// ------------------------------------------------------------------ bouclier d'étoiles (Tour du Concepteur)
+function openShieldDialog() {
+  if (!engine || $('#dlg-stars').hidden === false) return;
+  openStars();
+  const ts = towerStars(loadProgress());
+  const miss = Math.max(0, ts.need - ts.count);
+  $('#stars-sub').textContent = `🛡️ Le Concepteur est protégé par un bouclier de ${ts.need} étoiles. Il t'en manque ${miss}. Les mondes incomplets sont en rouge.`;
+  $('#stars-menu').hidden = false; shieldPaused = true; paused = true; releaseAllInputs();
+}
+let shieldPaused = false;
+$('#stars-menu').addEventListener('click', () => { $('#stars-menu').hidden = true; $('#dlg-stars').hidden = true; shieldPaused = false; paused = false; lastTs = 0; goMenu(); });
+$('#stars-close').addEventListener('click', () => { $('#stars-menu').hidden = true; if (shieldPaused) { shieldPaused = false; paused = false; lastTs = 0; } });

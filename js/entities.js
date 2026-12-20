@@ -119,7 +119,7 @@ export class FireTrap {
     this.column = o.column ?? false;
     this.colPhase = FireTrapPhase.INACTIVE;
     this.colT = 0;
-    this.wait = 2 + Math.random() * 4 + (o.id % 3) * 0.7;
+    this.wait = 1.5 + Math.random() * 2.5 + (o.id % 3) * 0.5;
   }
   advance(dt) {
     this.cycleTime += dt;
@@ -128,7 +128,7 @@ export class FireTrap {
     if (this.colPhase === FireTrapPhase.INACTIVE && this.colT >= this.wait) { this.colPhase = FireTrapPhase.WARNING; this.colT = 0; }
     else if (this.colPhase === FireTrapPhase.WARNING && this.colT >= 1.0) { this.colPhase = FireTrapPhase.ERUPTING; this.colT = 0; }
     else if (this.colPhase === FireTrapPhase.ERUPTING && this.colT >= 1.0) {
-      this.colPhase = FireTrapPhase.INACTIVE; this.colT = 0; this.wait = 2 + Math.random() * 4;
+      this.colPhase = FireTrapPhase.INACTIVE; this.colT = 0; this.wait = 1.5 + Math.random() * 2.5;
     }
   }
   currentPhase() {
@@ -298,7 +298,7 @@ export class FallingDebris {
 
 export class Player {
   constructor() {
-    this.width = 42;
+    this.width = 34; // zone de collision (le sprite fait 42 px de large) : on passe entre deux blocs séparés d'une tuile
     this.height = 54;
     this.x = 80;
     this.y = 300;
@@ -340,8 +340,8 @@ export class Car {
     this.x = o.x;
     this.y = o.y;
     this.kind = o.kind ?? 'car'; // 'car', 'truck' ou 'vacuum' (aspirateur robot)
-    this.width = o.width ?? (this.kind === 'truck' ? 196 : this.kind === 'vacuum' ? 78 : this.kind === 'stone' ? 36 : this.kind === 'gurney' ? 104 : this.kind === 'bigball' ? 44 : 118);
-    this.height = o.height ?? (this.kind === 'truck' ? 76 : this.kind === 'vacuum' ? 24 : this.kind === 'stone' ? 34 : this.kind === 'gurney' ? 34 : this.kind === 'bigball' ? 44 : 46);
+    this.width = o.width ?? (this.kind === 'truck' ? 196 : this.kind === 'vacuum' ? 78 : this.kind === 'stone' ? 36 : this.kind === 'gurney' ? 104 : this.kind === 'bigball' ? 44 : this.kind === 'log' ? 64 : 118);
+    this.height = o.height ?? (this.kind === 'truck' ? 76 : this.kind === 'vacuum' ? 24 : this.kind === 'stone' ? 34 : this.kind === 'gurney' ? 34 : this.kind === 'bigball' ? 44 : this.kind === 'log' ? 30 : 46);
     this.vx = o.vx;
     this.color = o.color;
     this.active = true;

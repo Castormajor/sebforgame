@@ -2,6 +2,7 @@
 // aucun asset image, donc rien à précharger et un rendu net à toutes les résolutions.
 import { BlockType, BossPigState, EnemyType, FireTrapPhase } from './entities.js';
 import { BgType, TILE_SIZE } from './levels.js';
+import { HEROES } from './heroes.js';
 
 export const BASE_H = 430; // hauteur logique du monde visible
 export const MIN_W = 560; //  largeur logique minimale
@@ -159,15 +160,16 @@ THEMES.spa = { ...THEMES.day, collect: 'pearl', road: true, ground: 'spa', indoo
   soil: '#BFE6E8', soilDark: '#8CC7CC', grass: '#F4FBFB', grassDark: '#C9E7E9',
   brick: '#C98A4B', brickDark: '#8A5A2B', brickHi: '#F0C58A', emptyBlock: '#D9C9A8', emptyDark: '#9C8A66',
   wall: '#BFE6E8', wallDark: '#6FA9B0', trim: '#EAFBF8', pennant: '#80DEEA' };
-THEMES.hospital = { ...THEMES.spa, ground: 'hosp', skyTop: '#EEF3F5', skyBot: '#FBFDFD',
+THEMES.hospital = { ...THEMES.spa, collect: 'capsule', ground: 'hosp', skyTop: '#EEF3F5', skyBot: '#FBFDFD',
   soil: '#D5DDE1', soilDark: '#A9B6BD', grass: '#F7FAFB', grassDark: '#D5DDE1',
   wall: '#D5DDE1', wallDark: '#90A4AE', trim: '#FFFFFF', pennant: '#EF5350' };
-THEMES.playpark = { ...THEMES.spa, ground: 'foam', skyTop: '#FFF3C4', skyBot: '#FFE0B2',
+THEMES.playpark = { ...THEMES.spa, collect: 'token', ground: 'foam', skyTop: '#FFF3C4', skyBot: '#FFE0B2',
   soil: '#FF8A65', soilDark: '#D84315', grass: '#FFEE58', grassDark: '#F9A825',
   wall: '#FFE082', wallDark: '#FFA000', trim: '#FFF8E1', pennant: '#7C4DFF' };
-THEMES.office = { ...THEMES.spa, ground: 'office', skyTop: '#CFD8DC', skyBot: '#ECEFF1',
+THEMES.office = { ...THEMES.spa, collect: 'clip', ground: 'office', skyTop: '#CFD8DC', skyBot: '#ECEFF1',
   soil: '#78909C', soilDark: '#455A64', grass: '#B0BEC5', grassDark: '#78909C',
   wall: '#B0BEC5', wallDark: '#546E7A', trim: '#ECEFF1', pennant: '#FFC107' };
+THEMES.executive = { ...THEMES.office, collect: 'ingot' };
 let T = THEMES.day;
 
 // Aperçu : ajoute ?look=night (ou day, volcano) à l'adresse pour voir un autre thème sur n'importe quel niveau.
@@ -322,6 +324,9 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   if (level.patients) drawPatients(level, camX, viewW);
   if (level.slides) drawSlides(level, camX, viewW);
   if (level.clues) drawClues(level, camX, viewW);
+  if (level.keys) drawTowerKeys(level, camX, viewW);
+  for (const em of level.embers || []) { const ex = em.x - camX; if (ex < -20 || ex > viewW + 20) continue; const f = Math.sin(performance.now() / 60 + em.x) * 2; glow(ex, em.y - 8, 18, '#FF6D00', Math.min(1, em.t) * 0.6); polyFill('#FF5722', [[ex - 7, em.y], [ex - 3, em.y - 14 - f], [ex, em.y - 6], [ex + 4, em.y - 18 + f], [ex + 7, em.y]]); polyFill('#FFC107', [[ex - 3, em.y], [ex, em.y - 9], [ex + 3, em.y]]); }
+  for (const lg of level.logs || []) if (lg.x - camX > -80 && lg.x - camX < viewW + 80) drawLogCar(lg, camX);
 
   for (const sh of level.sharks || []) {
     if (sh.state === 'swim') drawSharkFin(sh, camX, level.groundY);
@@ -338,6 +343,7 @@ export function drawWorld(ctx, engine, viewW, viewH) {
 
   // 5. Drapeau
   drawFlagPole(level.flagPole, camX);
+  if (engine.vortex) drawVortex(engine.vortex, camX, engine.vortexNear);
 
   // 6. Cochons roses
   for (const coin of level.coins) {
@@ -432,6 +438,19 @@ export function drawWorld(ctx, engine, viewW, viewH) {
     });
   }
 
+  if (engine.bossArrow) { // flèche clignotante vers l'arène du boss
+    const dir = engine.bossArrow; const ax = dir > 0 ? viewW - 30 : 30; const ay = viewH * 0.42;
+    const bl = (Math.trunc(performance.now() / 350) % 2 === 0) ? 1 : 0.4; c.globalAlpha = bl;
+    polyFill('#FFEB3B', dir > 0 ? [[ax - 16, ay - 14], [ax + 12, ay], [ax - 16, ay + 14]] : [[ax + 16, ay - 14], [ax - 12, ay], [ax + 16, ay + 14]]);
+    polyStroke('#8A6D00', dir > 0 ? [[ax - 16, ay - 14], [ax + 12, ay], [ax - 16, ay + 14]] : [[ax + 16, ay - 14], [ax - 12, ay], [ax + 16, ay + 14]], 2.5);
+    text('BOSS', ax - dir * 14, ay + 28, '#FFEB3B', 11, 'center'); c.globalAlpha = 1;
+  }
+  if (engine.def.tower && engine.roomIdx === 4) { // salle de sécurité : zone sombre, on n'y voit qu'à la lampe
+    const px = engine.player.x + engine.player.width / 2 - engine.cameraX; const py = engine.player.y + 24;
+    const gr = c.createRadialGradient(px, py, 70, px, py, 230); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(5,10,20,0.82)');
+    c.fillStyle = gr; c.fillRect(0, 0, viewW, viewH);
+  }
+  if (engine.teleportFx > 0) { c.globalAlpha = Math.min(0.85, (engine.teleportFx / 0.6) * 0.85); fillR('#FFFFFF', 0, 0, viewW, viewH); c.globalAlpha = 1; }
   c.restore();
 }
 
@@ -468,6 +487,7 @@ function drawCar(car, camX) {
   if (car.kind === 'truck') { drawTruck(car, camX); return; }
   if (car.kind === 'vacuum') { drawVacuum(car, camX); return; }
   if (car.kind === 'bigball') { drawBigBall(car, camX); return; }
+  if (car.kind === 'log') { drawLogCar(car, camX); return; }
   if (car.kind === 'gurney') { drawGurney(car, camX); return; }
   if (car.kind === 'stone') { drawHotStone(car, camX); return; }
   const rx = car.x - camX;
@@ -1474,6 +1494,28 @@ function drawCoin(coin, camX) {
       circ('#FF4081', 8, 0, 0); circS('#C2185B', 8, 0, 0, 1.6); line('#FFFFFF', -4, -5, 4, 5, 2);
       break;
     }
+    case 'token': { // jeton d'arcade doré
+      circ('#FFC107', 11, 0, 0); circS('#B8860B', 11, 0, 0, 2); circS('#FFE082', 6.5, 0, 0, 1.6);
+      polyFill('#B8860B', [[-2, -5], [2, -5], [2, 5], [-2, 5]]);
+      break;
+    }
+    case 'capsule': { // gélule bicolore
+      c.rotate(-0.6);
+      oval('#EF5350', -12, -5.5, 14, 11); oval('#FFFFFF', -1, -5.5, 13, 11); ovalS('#90A4AE', -12, -5.5, 24, 11, 1.6);
+      oval('#FFFFFF', -9, -3.5, 6, 2.4);
+      break;
+    }
+    case 'clip': { // trombone doré
+      c.rotate(0.5);
+      const cp = [[-4, 9], [-4, -8], [4, -8], [4, 6], [0, 6], [0, -3]];
+      polyStroke('#FFD54F', cp, 3.2); polyStroke('#B8860B', cp, 1.2);
+      break;
+    }
+    case 'ingot': { // lingot d'or
+      polyFill('#FFC107', [[-12, 7], [-8, -7], [8, -7], [12, 7]]); polyStroke('#B8860B', [[-12, 7], [-8, -7], [8, -7], [12, 7], [-12, 7]], 1.8);
+      polyFill('#FFF59D', [[-7, -5], [6, -5], [5, -2], [-6, -2]]);
+      break;
+    }
     case 'pearl': {
       circ('#F6EEF8', 9, 0, 0); circS('#B39DDB', 9, 0, 0, 1.8); circ('#FFFFFF', 3, -3, -3); circ('#F8BBD0', 3, 3, 3);
       break;
@@ -1550,7 +1592,24 @@ function drawCoin(coin, camX) {
   c.restore();
 }
 
+/** Ennemi écrasé : le vrai personnage, aplati dans ses propres couleurs, avec des yeux en croix. */
 function drawEnemy(enemy, camX) {
+  if (!enemy.isSquished) {
+    drawEnemyInner(enemy, camX);
+    if (enemy.shoots && enemy.warn) { const ex = enemy.x - camX + enemy.width / 2; glow(ex, enemy.y + enemy.height, 30, '#FF1744', Math.trunc(performance.now() / 90) % 2 ? 0.8 : 0.3); }
+    return;
+  }
+  const rx = enemy.x - camX; const foot = enemy.y + enemy.height; const w = enemy.width;
+  c.save();
+  c.translate(rx + w / 2, foot); c.scale(1.12, 0.26); c.translate(-(rx + w / 2), -foot);
+  enemy.isSquished = false;
+  try { drawEnemyInner(enemy, camX); } finally { enemy.isSquished = true; }
+  c.restore();
+  const ey = foot - 6; const ex = rx + w / 2;
+  for (const dx of [-7, 7]) { line('#1B1030', ex + dx - 3, ey - 3, ex + dx + 3, ey + 3, 1.8); line('#1B1030', ex + dx + 3, ey - 3, ex + dx - 3, ey + 3, 1.8); }
+}
+
+function drawEnemyInner(enemy, camX) {
   const rx = enemy.x - camX;
   const ry = enemy.y;
   const w = enemy.width;
@@ -1578,6 +1637,10 @@ function drawEnemy(enemy, camX) {
   if (enemy.skin === 'bathrobe') { drawBathrobe(enemy, camX); return; }
   if (enemy.skin === 'claymask') { drawClayMask(enemy, camX); return; }
   if (enemy.skin === 'esthet') { drawEsthet(enemy, camX); return; }
+  if (enemy.skin === 'drake') { drawDrake(enemy, camX); return; }
+  if (enemy.skin === 'lavablob') { drawLavaBlob(enemy, camX); return; }
+  if (enemy.skin === 'golem') { drawGolem(enemy, camX); return; }
+  if (enemy.skin === 'imp') { drawImp(enemy, camX); return; }
   if (enemy.skin === 'steamcloud') { drawSteamCloudEnemy(enemy, camX); return; }
   if (enemy.skin === 'scooter') { drawScooter(enemy, camX); return; }
   if (enemy.skin === 'pigeon') { drawPigeon(enemy, camX); return; }
@@ -2009,6 +2072,56 @@ function drawZzz(en, camX) {
   circ('#FFB3C7', 2.6, rx + 8, ry + 23); circ('#FFB3C7', 2.6, rx + 32, ry + 23);
   const zz = (t * 22) % 28;
   text('z', rx + 36, ry - 2 - zz * 0.5, '#FFFFFF', 12); text('Z', rx + 42, ry - 10 - zz * 0.5, '#FFFFFF', 15);
+}
+
+function volcFlip(en, rx, w) {
+  const dir = en.vx > 0 ? 1 : -1; const cx = rx + w / 2;
+  c.save(); c.translate(cx, 0); c.scale(dir, 1); c.translate(-cx, 0);
+}
+function drawDrake(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height;
+  if (en.isSquished) { oval('#2E7D32', rx, ry + h - 9, w, 9); ovalS('#1B5E20', rx, ry + h - 9, w, 9, 2); return; }
+  volcFlip(en, rx, w);
+  const bob = Math.sin(performance.now() / 150 + en.id) * 1.5;
+  if (en.warn) { const k = 1 + 0.18 * Math.abs(Math.sin(performance.now() / 70)); c.translate(rx + w / 2, en.y + h); c.scale(k, k); c.translate(-(rx + w / 2), -(en.y + h)); glow(rx + w / 2, en.y + h / 2, 34, '#FF3D00', 0.5); }
+  polyFill('#1B5E20', [[rx, ry + 20], [rx - 8, ry + 14], [rx + 4, ry + 26]]); // queue
+  oval('#43A047', rx + 2, ry + 12 + bob, w - 10, h - 14); ovalS('#1B5E20', rx + 2, ry + 12 + bob, w - 10, h - 14, 2);
+  polyFill('#8D6E63', [[rx + 12, ry + 12 + bob], [rx + 18, ry + 2 + bob], [rx + 24, ry + 12 + bob]]); // aile
+  circ('#43A047', 9, rx + w - 8, ry + 14 + bob); circS('#1B5E20', 9, rx + w - 8, ry + 14 + bob, 2);
+  circ('#FFEB3B', 3, rx + w - 6, ry + 12 + bob); circ('#111', 1.4, rx + w - 5, ry + 12 + bob);
+  polyFill('#FF7043', [[rx + w, ry + 16 + bob], [rx + w + 5, ry + 18 + bob], [rx + w, ry + 20 + bob]]);
+  c.restore();
+}
+function drawLavaBlob(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height;
+  if (en.isSquished) { oval('#FF6F00', rx - 6, ry + h - 7, w + 12, 7); ovalS('#BF360C', rx - 6, ry + h - 7, w + 12, 7, 2); return; }
+  if (en.puddle) { oval('#FF6F00', rx - 10, ry + h - 9, w + 20, 9); ovalS('#BF360C', rx - 10, ry + h - 9, w + 20, 9, 2); oval('#FFD54F', rx + 6, ry + h - 7, w - 12, 4); return; }
+  const sq = Math.sin(performance.now() / 180 + en.id) * 3;
+  oval('#FF8F00', rx - sq / 2, ry + 8 + sq / 2, w + sq, h - 8 - sq / 2); ovalS('#BF360C', rx - sq / 2, ry + 8 + sq / 2, w + sq, h - 8 - sq / 2, 2.2);
+  oval('#FFD54F', rx + 8, ry + 14, w - 16, h - 24);
+  circ('#111', 2.4, rx + w * 0.34, ry + 20); circ('#111', 2.4, rx + w * 0.66, ry + 20);
+}
+function drawGolem(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height;
+  if (en.isSquished) { polyFill('#757575', [[rx, ry + h], [rx + 6, ry + h - 8], [rx + w - 6, ry + h - 8], [rx + w, ry + h]]); return; }
+  const st = en.stunTimer > 0 ? 0 : Math.sin(performance.now() / 220 + en.id) * 1.5;
+  if (en.stunTimer > 0) text('💫', rx + w / 2, ry - 14, '#FFFFFF', 18, 'center');
+  polyFill('#757575', [[rx + 2, ry + h], [rx, ry + 14], [rx + 10, ry + 2 + st], [rx + w - 8, ry + 4 - st], [rx + w, ry + 16], [rx + w - 3, ry + h]]);
+  polyStroke('#37474F', [[rx + 2, ry + h], [rx, ry + 14], [rx + 10, ry + 2 + st], [rx + w - 8, ry + 4 - st], [rx + w, ry + 16], [rx + w - 3, ry + h], [rx + 2, ry + h]], 2);
+  line('#FF6F00', rx + 10, ry + 18, rx + 16, ry + 26, 2); line('#FF6F00', rx + w - 12, ry + 22, rx + w - 18, ry + 32, 2);
+  circ('#FFCA28', 3, rx + w * 0.32, ry + 14); circ('#FFCA28', 3, rx + w * 0.66, ry + 14);
+}
+function drawImp(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height;
+  if (en.isSquished) { oval('#D84315', rx, ry + h - 8, w, 8); ovalS('#7F1D00', rx, ry + h - 8, w, 8, 2); return; }
+  volcFlip(en, rx, w);
+  const hop = Math.abs(Math.sin(performance.now() / 120 + en.id)) * 4;
+  polyFill('#FFB300', [[rx + 2, ry + h - hop], [rx - 8, ry + h - 6 - hop], [rx + 4, ry + h - 10 - hop]]); // traînée de braise
+  oval('#D84315', rx + 3, ry + 10 - hop, w - 6, h - 12); ovalS('#7F1D00', rx + 3, ry + 10 - hop, w - 6, h - 12, 2);
+  polyFill('#7F1D00', [[rx + 8, ry + 12 - hop], [rx + 10, ry - hop], [rx + 14, ry + 11 - hop]]);
+  polyFill('#7F1D00', [[rx + w - 16, ry + 11 - hop], [rx + w - 12, ry - hop], [rx + w - 8, ry + 12 - hop]]);
+  circ('#FFEB3B', 3, rx + w * 0.38, ry + 20 - hop); circ('#FFEB3B', 3, rx + w * 0.7, ry + 20 - hop);
+  c.restore();
 }
 
 function drawSlipper(en, camX) {
@@ -2609,7 +2722,7 @@ function drawBossBar(boss, camX, viewW, arena) {
   const hudX = (viewW - hudW) / 2; const hudY = 58;
   fillRR('rgba(42,13,27,0.87)', hudX, hudY, hudW, hudH, 8);
   strokeRR('#FF1744', hudX, hudY, hudW, hudH, 8, 2);
-  text((boss.kind === 'bat' && curLevel && curLevel.rave) ? 'DJ CHAUVE-SOURIS' : (BOSS_NAMES[boss.kind] || 'BOSS'), hudX + 12, hudY + 11, '#FFD700', 12);
+  text((boss.kind === 'bat' && curLevel && curLevel.rave) ? 'DJ CHAUVE-SOURIS' : (boss.tower ? (boss.health > 6 ? "L'IA DU CONCEPTEUR" : 'LE CONCEPTEUR') : (BOSS_NAMES[boss.kind] || 'BOSS')), hudX + 12, hudY + 11, '#FFD700', 12);
   const mh = boss.maxHealth; const sp = mh > 5 ? 14 : 22; const dr = mh > 5 ? 5 : 7;
   for (let i = 1; i <= mh; i++) {
     circ(i <= boss.health ? '#FF1744' : 'rgba(102,102,102,0.4)', dr, hudX + hudW - 14 - (mh - i) * sp, hudY + 18);
@@ -2904,10 +3017,25 @@ function drawBossKind(boss, camX, viewW) {
     case 'surgeon': drawSurgeon(boss, rx, ry, w, h); break;
     case 'clown': drawClown(boss, rx, ry, w, h); break;
     case 'gamemaster': drawGameMaster(boss, rx, ry, w, h); break;
-    case 'pdg': drawPdg(boss, rx, ry, w, h); break;
+    case 'pdg': if (boss.tower) drawConcepteur(boss, rx, ry, w, h); else drawPdg(boss, rx, ry, w, h); break;
     default: break;
   }
+  if (boss.state === 'TELL') bossTellFx(rx, ry, w, h);
+  if (curEngine?.shieldActive?.() && curEngine.def.tower) bossShieldFx(rx, ry, w, h);
   c.restore();
+}
+
+/** Bouclier d'étoiles du Concepteur : anneau d'étoiles dorées qui tourne autour du boss. */
+function bossShieldFx(rx, ry, w, h) {
+  const t = performance.now() / 1000; const cx = rx + w / 2; const cy = ry + h / 2; const R = Math.max(w, h) * 0.75;
+  c.globalAlpha = 0.18; circ('#FFD54F', R, cx, cy); c.globalAlpha = 1;
+  for (let i = 0; i < 14; i++) { const a = t * 0.8 + i * Math.PI * 2 / 14; text('★', cx + Math.cos(a) * R, cy + Math.sin(a) * R - 8, '#FFD54F', 16, 'center'); }
+}
+
+/** Signal discret avant la fenêtre vulnérable : halo jaune qui clignote autour du boss. */
+function bossTellFx(rx, ry, w, h) {
+  const bl = Math.trunc(performance.now() / 90) % 2 === 0 ? 0.55 : 0.2;
+  glow(rx + w / 2, ry + h / 2, Math.max(w, h) * 0.75, '#FFF59D', bl);
 }
 
 function drawBossPig(boss, camX, viewW) {
@@ -2952,6 +3080,7 @@ function drawBossPig(boss, camX, viewW) {
   polyFill('#FFD700', crown);
   polyStroke('#B8860B', crown, 1.5);
 
+  if (boss.state === 'TELL') bossTellFx(rx, ry, w, h);
   oval(body, rx, ry, w, h);
   ovalS(dark, rx, ry, w, h, 3.5);
 
@@ -3072,6 +3201,8 @@ function drawBossProjectile(bp, camX) {
 function drawProjectile(proj, camX) {
   const rx = proj.x - camX;
   const r = proj.radius;
+  if (proj.skin === 'fireball') { glow(rx, proj.y, r * 3, '#FF6D00', 0.55); circ('#FF5722', r, rx, proj.y); circ('#FFC107', r * 0.6, rx, proj.y); circ('#FFFFFF', r * 0.25, rx, proj.y); return; }
+  if (proj.skin === 'bolt') { glow(rx, proj.y, r * 3, '#FF1744', 0.5); circ('#FF5252', r, rx, proj.y); circ('#FFFFFF', r * 0.4, rx, proj.y); return; }
   if (proj.skin === 'bigball' || proj.skin === 'stretcher') {
     const sp = proj.x * 0.04;
     if (proj.skin === 'stretcher') {
@@ -3127,6 +3258,20 @@ function drawBanner(viewW, message, timer, o) {
 
 let lanternMode = false; let lanternLit = false;
 let curLevelId = ''; let curEngine = null;
+function drawVortex(v, camX, near) {
+  const cx = v.x - camX; const cy = GROUND_Y - 34; const t = v.t || 0;
+  glow(cx, cy, 52, '#B388FF', 0.55);
+  for (let k = 0; k < 4; k++) {
+    const a = t * (3 + k) + k * 1.6; const rr = 26 - k * 5;
+    c.save(); c.translate(cx, cy); c.rotate(a); c.scale(1, 1.35);
+    c.strokeStyle = ['#7CF3FF', '#FF2BD6', '#B388FF', '#FFFFFF'][k]; c.lineWidth = 3.2 - k * 0.5;
+    c.beginPath(); c.arc(0, 0, rr, 0, Math.PI * 1.45); c.stroke(); c.restore();
+  }
+  circ('#10051F', 6, cx, cy);
+  const bl = (Math.trunc(performance.now() / 320) % 2 === 0) ? 1 : 0.35;
+  c.globalAlpha = bl; polyFill('#FFEB3B', [[cx - 9, cy - 62], [cx + 9, cy - 62], [cx, cy - 46]]); polyStroke('#8A6D00', [[cx - 9, cy - 62], [cx + 9, cy - 62], [cx, cy - 46]], 2); c.globalAlpha = 1;
+}
+
 function drawFlagPole(flag, camX) {
   const rx = flag.x - camX;
   drawEndDoor(flag, rx);
@@ -3408,9 +3553,9 @@ export function drawPlayer(player, hero, camX, fx = {}) {
     if (blink) return;
   }
 
-  const rx = player.x - camX;
+  const w = 42; // largeur du dessin : la zone de collision (34 px) est plus étroite que le sprite
+  const rx = player.x + player.width / 2 - w / 2 - camX;
   const ry = player.y;
-  const w = player.width;
   const h = player.height;
   const facingRight = player.facingRight;
 
@@ -3427,6 +3572,7 @@ export function drawPlayer(player, hero, camX, fx = {}) {
     }
   }
   c.save();
+  if (player.doorAlpha !== undefined && player.doorAlpha < 1) c.globalAlpha = Math.max(0.05, player.doorAlpha);
   const px = rx + w / 2;
   const py = ry + h;
   c.translate(px, py);
@@ -3656,13 +3802,13 @@ function drawOilBottle(rx, by, t) {
 function drawHotStone(car, camX) {
   const rx = car.x - camX; const cy = car.y + car.height / 2; const cx = rx + car.width / 2; const r = car.width / 2 - 1;
   const t = performance.now() / 1000;
-  glow(cx, cy, r * 2.4, '#FF7043', 0.35);
+  glow(cx, cy, r * 3, '#FF5722', 0.6);
   c.save(); c.translate(cx, cy); c.rotate(-car.wheel * 0.5);
-  polyFill('#455A64', [[-r, 2], [-r * 0.7, -r * 0.8], [0, -r], [r * 0.8, -r * 0.6], [r, 4], [r * 0.5, r], [-r * 0.6, r * 0.9]]);
+  polyFill('#8D3B1F', [[-r, 2], [-r * 0.7, -r * 0.8], [0, -r], [r * 0.8, -r * 0.6], [r, 4], [r * 0.5, r], [-r * 0.6, r * 0.9]]);
   polyStroke('#263238', [[-r, 2], [-r * 0.7, -r * 0.8], [0, -r], [r * 0.8, -r * 0.6], [r, 4], [r * 0.5, r], [-r * 0.6, r * 0.9]], 2);
-  line('#FF7043', -r * 0.4, -r * 0.2, r * 0.3, r * 0.3, 2); line('#FF7043', r * 0.1, -r * 0.6, r * 0.5, -r * 0.1, 1.6);
+  line('#FFEB3B', -r * 0.4, -r * 0.2, r * 0.3, r * 0.3, 2.4); line('#FFAB00', r * 0.1, -r * 0.6, r * 0.5, -r * 0.1, 2);
   c.restore();
-  for (let k = 0; k < 2; k++) { c.globalAlpha = 0.5; circ('#FFFFFF', 4 + k, cx + Math.sin(t * 3 + k * 2) * 4, cy - r - 4 - ((t * 24 + k * 10) % 18)); }
+  for (let k = 0; k < 4; k++) { c.globalAlpha = 0.6; circ('#FFFFFF', 4 + k, cx + Math.sin(t * 3 + k * 2) * 4, cy - r - 4 - ((t * 24 + k * 10) % 18)); }
   c.globalAlpha = 1;
 }
 
@@ -3682,13 +3828,17 @@ function drawBathrobe(en, camX) {
 }
 
 function drawClayMask(en, camX) {
+  // Masque d'argile : blob vert sans pattes, serviette-turban sur la tête, rondelles de concombre sur les yeux
   const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
   const sq = Math.sin(t * 8 + en.id) * 1.6;
-  oval('#7CB342', rx, ry + 6 - sq, w, h - 6 + sq); ovalS('#33691E', rx, ry + 6 - sq, w, h - 6 + sq, 2);
-  oval('#9CCC65', rx + 6, ry + 10 - sq, w - 12, 8);
-  circ('#1B1B1B', 4, rx + w * 0.3, ry + 20); circ('#1B1B1B', 4, rx + w * 0.7, ry + 20); circ('#FFFFFF', 1.4, rx + w * 0.3 + 1, ry + 19); circ('#FFFFFF', 1.4, rx + w * 0.7 + 1, ry + 19);
-  line('#33691E', rx + w * 0.3, ry + 31, rx + w * 0.7, ry + 31, 2.4);
-  circ('#7CB342', 3, rx + 6, ry + h + 1); circ('#7CB342', 2.4, rx + w - 8, ry + h + 2);
+  if (en.isSquished) { oval('#7CB342', rx - 4, ry + h - 8, w + 8, 8); ovalS('#33691E', rx - 4, ry + h - 8, w + 8, 8, 2); return; }
+  oval('#7CB342', rx, ry + 10 - sq, w, h - 10 + sq); ovalS('#33691E', rx, ry + 10 - sq, w, h - 10 + sq, 2);
+  oval('#9CCC65', rx + 6, ry + 16 - sq, w - 12, 7);
+  fillRR('#FFFFFF', rx + 3, ry + 2 - sq, w - 6, 13, 6); strokeRR('#B0BEC5', rx + 3, ry + 2 - sq, w - 6, 13, 6, 1.8);
+  line('#CFD8DC', rx + 8, ry + 9 - sq, rx + w - 8, ry + 9 - sq, 1.6);
+  circ('#A5D6A7', 5.6, rx + w * 0.3, ry + 24); circS('#2E7D32', 5.6, rx + w * 0.3, ry + 24, 1.6); circ('#C8E6C9', 2.4, rx + w * 0.3, ry + 24);
+  circ('#A5D6A7', 5.6, rx + w * 0.7, ry + 24); circS('#2E7D32', 5.6, rx + w * 0.7, ry + 24, 1.6); circ('#C8E6C9', 2.4, rx + w * 0.7, ry + 24);
+  line('#33691E', rx + w * 0.34, ry + 34, rx + w * 0.66, ry + 34, 2.4);
 }
 
 function drawEsthet(en, camX) {
@@ -3917,6 +4067,14 @@ function drawTramp(sp, camX) {
   text(sp.counted ? '✔' : '⭐', rx + 20, top - 12, '#FFFFFF', 14, 'center');
 }
 
+function drawLogCar(car, camX) {
+  const rx = car.x - camX; const ry = car.y; const w = car.width; const h = car.height;
+  fillRR('#8D6E63', rx, ry + 2, w, h - 2, 10); strokeRR('#4E342E', rx, ry + 2, w, h - 2, 10, 2.4);
+  for (let i = 0; i < 3; i++) line('#6D4C41', rx + 10, ry + 9 + i * 7, rx + w - 10, ry + 9 + i * 7, 1.6);
+  oval('#D7B98E', rx + w - 12, ry + 4, 14, h - 6); ovalS('#4E342E', rx + w - 12, ry + 4, 14, h - 6, 2);
+  circS('#8D6E63', 3, rx + w - 5, ry + h / 2 + 1, 1.4);
+}
+
 function drawBigBall(car, camX) {
   const cx = car.x - camX + car.width / 2; const cy = car.y + car.height / 2; const r = car.width / 2;
   oval('rgba(0,0,0,0.2)', cx - r + 4, car.y + car.height - 4, car.width - 8, 6);
@@ -4005,21 +4163,49 @@ function drawOfficeDecor(x, y, type) {
   }
 }
 
+const CLUE_COLS = ['#E53935', '#1E88E5', '#43A047', '#FDD835'];
+function drawTowerKeys(level, camX, viewW) {
+  const t = performance.now() / 1000;
+  for (const k of level.keys) {
+    const rx = k.x - camX; if (rx < -60 || rx > viewW + 60) continue;
+    const bob = Math.sin(t * 2.6 + k.id) * 4;
+    if (k.got) continue;
+    glow(rx, k.y + bob, 36, '#40C4FF', 0.5);
+    fillRR('#37474F', rx - 12, k.y - 9 + bob, 24, 18, 3); strokeRR('#80D8FF', rx - 12, k.y - 9 + bob, 24, 18, 3, 2);
+    fillR('#B0BEC5', rx + 12, k.y - 5 + bob, 9, 10); fillR('#263238', rx + 15, k.y - 2 + bob, 2, 2); fillR('#263238', rx + 15, k.y + 2 + bob, 2, 2);
+    circ('#69F0AE', 2.2, rx - 6, k.y + bob);
+  }
+  // porte de l'arène, fermée tant qu'il manque des clés
+  const got = level.keys.filter((k) => k.got).length;
+  if (level.arena && got < level.keys.length) {
+    const gx = level.arena.left - 2 * 40 - camX;
+    if (gx > -60 && gx < viewW + 60) {
+      fillRR('#263238', gx, GROUND_Y_REF - 150, 16, 150, 3); strokeRR('#40C4FF', gx, GROUND_Y_REF - 150, 16, 150, 3, 2);
+      text('🔒', gx + 8, GROUND_Y_REF - 100, '#FFFFFF', 22, 'center');
+    }
+  }
+  // compteur de clés
+  fillRR('rgba(30,40,50,0.85)', viewW / 2 - 52, 100, 104, 24, 12); strokeRR('#40C4FF', viewW / 2 - 52, 100, 104, 24, 12, 1.6);
+  text('🔑 ' + got + ' / ' + level.keys.length, viewW / 2, 105, '#80D8FF', 14, 'center');
+}
+
 function drawClues(level, camX, viewW) {
   const t = performance.now() / 1000;
   for (const cl of level.clues) {
     const rx = cl.x - camX; if (rx < -80 || rx > viewW + 80) continue;
     const bob = Math.sin(t * 2.4 + cl.id) * 4;
+    const col = CLUE_COLS[cl.idx ?? 0];
+    const locked = cl.lock === 'safe';
     if (cl.got) { c.globalAlpha = 0.35; }
-    else glow(rx, cl.y + bob, 40, '#FFEB3B', 0.4);
-    fillRR('#FFF59D', rx - 20, cl.y - 20 + bob, 40, 40, 4); strokeRR('#F9A825', rx - 20, cl.y - 20 + bob, 40, 40, 4, 2);
-    text(cl.got ? String(cl.digit) : '?', rx, cl.y - 7 + bob, '#E65100', 26, 'center');
+    else if (!locked) glow(rx, cl.y + bob, 40, col, 0.4);
+    fillRR(locked ? '#90A4AE' : '#FFFDE7', rx - 20, cl.y - 20 + bob, 40, 40, 4); strokeRR(col, rx - 20, cl.y - 20 + bob, 40, 40, 4, 3.4);
+    text(locked ? '🔒' : cl.got ? String(cl.digit) : '?', rx, cl.y - 7 + bob, locked ? '#37474F' : '#37474F', 24, 'center');
     c.globalAlpha = 1;
   }
-  // le code en cours, en haut de l'écran
-  const shown = level.clues.map((q) => (q.got ? q.digit : '_')).join('  ');
-  fillRR('rgba(30,40,50,0.85)', viewW / 2 - 78, 100, 156, 24, 12); strokeRR('#FFC107', viewW / 2 - 78, 100, 156, 24, 12, 1.6);
-  text('🔐 ' + shown, viewW / 2, 105, '#FFEB3B', 14, 'center');
+  // le code en cours, en haut de l'écran : chaque case a la couleur de son papier
+  const bx = viewW / 2 - 78;
+  fillRR('rgba(30,40,50,0.85)', bx, 100, 156, 26, 13); strokeRR('#FFC107', bx, 100, 156, 26, 13, 1.6);
+  level.clues.forEach((q, i) => { circ(q.got ? CLUE_COLS[q.idx ?? i] : '#546E7A', 9, bx + 26 + i * 35, 113); text(q.got ? String(q.digit) : '_', bx + 26 + i * 35, 106, q.got ? '#111' : '#CFD8DC', 14, 'center'); });
 }
 
 function drawSuit(en, camX) {
@@ -4070,6 +4256,40 @@ function drawGameMaster(boss, rx, ry, w, h) {
   else { circ('#FFEB3B', 3, rx + w / 2 - 6, ry + 18); circ('#FFEB3B', 3, rx + w / 2 + 6, ry + 18); glow(rx + w / 2, ry + 18, 16, '#FFEB3B', 0.3); }
   text('?', rx + w / 2, ry - 10 - Math.sin(t * 4) * 3, '#FFD54F', 18, 'center');
   c.globalAlpha = 1;
+}
+
+function drawConcepteur(boss, rx, ry, w, h) {
+  const t = performance.now() / 1000; const st = boss.state; const cx = rx + w / 2;
+  if (boss.health > 6) { // phase 1 : l'IA, un écran-visage géant qui flotte
+    const hover = Math.sin(t * 2) * 6; const fire = st === 'AIM' || st === 'BEAM' || st === 'THROW';
+    glow(cx, ry + h * 0.4, 130, fire ? '#FF1744' : '#40C4FF', 0.45);
+    fillRR('#1B2733', rx + 8, ry + 10 + hover, w - 16, h * 0.62, 14); strokeRR('#40C4FF', rx + 8, ry + 10 + hover, w - 16, h * 0.62, 14, 4);
+    fillRR('#0A1620', rx + 18, ry + 22 + hover, w - 36, h * 0.62 - 24, 8);
+    circ(fire ? '#FF1744' : '#69F0AE', 15, cx - 22, ry + 62 + hover); circ(fire ? '#FF1744' : '#69F0AE', 15, cx + 22, ry + 62 + hover);
+    circ('#0A1620', 6, cx - 22, ry + 62 + hover); circ('#0A1620', 6, cx + 22, ry + 62 + hover);
+    line('#40C4FF', cx - 24, ry + 100 + hover, cx + 24, ry + 100 + hover, 4);
+    text('IA', cx, ry + 118 + hover, '#80D8FF', 20, 'center');
+    fillRR('#263238', cx - 26, ry + h * 0.62 + 14 + hover, 52, 40, 6);
+    for (let i = 0; i < 3; i++) circ(i === 0 ? '#69F0AE' : '#FFEB3B', 3, cx - 14 + i * 14, ry + h * 0.62 + 34 + hover);
+    if (st === 'REST') text('💤', cx + 40, ry - 6, '#FFFFFF', 22, 'center');
+    return;
+  }
+  // phase 2 : Seb géant. Il fait ses tics : mot annoncé environ une seconde avant.
+  const seb = HEROES.find((x) => x.id === 'SEB') || HEROES[0];
+  const warn = st === 'TICWARN'; const rest = st === 'REST';
+  if (boss.alpha !== undefined) c.globalAlpha = Math.max(0.15, boss.alpha);
+  glow(cx, ry + h * 0.5, 120, warn ? '#FF5252' : '#B388FF', warn ? 0.6 : 0.3);
+  c.save();
+  if (!boss.isFacingLeft) { c.translate(cx, 0); c.scale(-1, 1); c.translate(-cx, 0); }
+  const jig = warn ? Math.sin(t * 60) * 3 : 0;
+  drawCartoonHero(seb, rx - 6 + jig, ry - 6, w + 12, h + 6, { walk: rest ? 0 : t * 4, airborne: false, vy: 0, sleeping: rest, rage: warn, pColor: seb.primary, sColor: seb.secondary });
+  c.restore();
+  c.globalAlpha = 1;
+  if (boss.ticWord) { // le mot du tic, bien lisible
+    fillRR('rgba(183,28,28,0.92)', cx - 90, ry - 44, 180, 28, 8); strokeRR('#FFEB3B', cx - 90, ry - 44, 180, 28, 8, 2);
+    text(boss.ticWord, cx, ry - 38, '#FFEB3B', 15, 'center');
+  }
+  if (rest) text('💫', cx, ry - 14, '#FFFFFF', 22, 'center');
 }
 
 function drawPdg(boss, rx, ry, w, h) {
@@ -4204,6 +4424,17 @@ function drawHazards(level, camX, viewW) {
       else if (warn && blink) fillRR('#FF8A80', rx - 3, GROUND_Y_REF - 76, 16, 76, 3);
       continue;
     }
+    if (h.kind === 'drop') {
+      if (h.phase === 'warn') { // ombre d'alerte au sol
+        const a = blink ? 0.55 : 0.25; c.globalAlpha = a; oval('#B71C1C', rx, GROUND_Y_REF - 6, h.w, 10); c.globalAlpha = 1;
+        line('#FF5252', rx + 6, GROUND_Y_REF - 12, rx + h.w - 6, GROUND_Y_REF - 2, 2.4); line('#FF5252', rx + h.w - 6, GROUND_Y_REF - 12, rx + 6, GROUND_Y_REF - 2, 2.4);
+      } else if (h.phase === 'on') { // chute
+        const k = 1 - Math.max(0, h.t) / 0.4; const y = -40 + k * (GROUND_Y_REF - 20);
+        fillRR(h.skin === 'box' ? '#C69C6D' : '#CFD8DC', rx + 4, y, h.w - 8, 36, 4); strokeRR('#455A64', rx + 4, y, h.w - 8, 36, 4, 2);
+        line('#455A64', rx + 8, y + 18, rx + h.w - 8, y + 18, 2);
+      }
+      continue;
+    }
     const ly = GROUND_Y_REF - 34; // laser de sécurité
     fillRR('#455A64', rx - 4, ly - 8, 10, 16, 3); fillRR('#455A64', rx + h.w - 6, ly - 8, 10, 16, 3);
     if (on) { line('#FF1744', rx + 6, ly, rx + h.w - 2, ly, 4); glow(rx + h.w / 2, ly, 50, '#FF1744', 0.35); }
@@ -4296,6 +4527,9 @@ function drawEndDoor(flag, rx) {
     case 'lift': fillRR('#263238', dx + dw / 2 - 12, top - 14, 24, 10, 3); circ('#FFC107', 3, dx + dw / 2, top - 9); break;
     case 'gold': circ('#FFFFFF', 4, dx + dw / 2, top + 14); for (let i = -2; i <= 2; i++) line('#FFFFFF', dx + dw / 2 + i * 10, top - 6, dx + dw / 2 + i * 10, top - 14 - (2 - Math.abs(i)) * 3, 3); break;
     default: break;
+  }
+  if (eng && eng.doorReady && !open) { // flèche ↓ clignotante : on peut entrer
+    const bl = (Math.trunc(performance.now() / 320) % 2 === 0) ? 1 : 0.35; c.globalAlpha = bl; polyFill('#FFEB3B', [[dx + dw / 2 - 9, top - 30], [dx + dw / 2 + 9, top - 30], [dx + dw / 2, top - 14]]); polyStroke('#8A6D00', [[dx + dw / 2 - 9, top - 30], [dx + dw / 2 + 9, top - 30], [dx + dw / 2, top - 14]], 2); c.globalAlpha = 1;
   }
   if (locked && !open) { fillRR('#FFC107', dx + dw / 2 - 9, top + 46, 18, 14, 3); strokeRR('#8A5A00', dx + dw / 2 - 9, top + 46, 18, 14, 3, 2); c.strokeStyle = '#8A5A00'; c.lineWidth = 3; c.beginPath(); c.arc(dx + dw / 2, top + 46, 6, Math.PI, 0); c.stroke(); }
 }

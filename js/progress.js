@@ -19,55 +19,75 @@ export const levelInfo = (id) => LEVELS.find((l) => l.id === id) || null;
 
 export function starLabels(n) {
   const l = levelInfo(n);
-  return ['Finir le niveau', `Ramasser ${Math.round(PIG_RATIO * 100)} % des objets`, l ? l.thirdStar.label : ''];
+  return ['Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
 }
 
 /** @returns {boolean[]} trois étoiles : finir, objets, défi propre au niveau */
 export function computeStars(stats) {
   const l = levelInfo(stats.level);
-  const pigsOk = stats.totalPigs > 0 && stats.pigs >= Math.ceil(PIG_RATIO * stats.totalPigs);
+  const ratio = (l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO;
+  const pigsOk = stats.totalPigs > 0 && stats.pigs >= Math.ceil(ratio * stats.totalPigs);
   let third = false;
   if (l) {
-    if (l.thirdStar.type === 'time') third = stats.time <= l.thirdStar.value;
-    else if (l.thirdStar.type === 'noDeath') third = stats.livesLost === 0;
+    const t = l.thirdStar;
+    if (t.type === 'time') third = stats.time <= t.value;
+    else if (t.type === 'noDeath') third = stats.livesLost === 0;
+    else if (t.type === 'stomps') third = (stats.stomps || 0) >= t.value;
+    else if (t.type === 'bossClean') third = (stats.bossHits || 0) === 0;
+    else if (t.type === 'flame') third = (stats.flame || 0) === 0;
+    else if (t.type === 'slip') third = (stats.slip || 0) === 0;
+    else if (t.type === 'codeErr') third = (stats.codeErr || 0) === 0;
   }
   return [true, pigsOk, third];
 }
 
 // ------------------------------------------------------------------ stockage
-function blank() { return { heroes: {} }; }
+// Depuis la v2.20 : une seule progression par JOUEUR (l'utilisateur), quel que soit le personnage utilisé.
+// Ancienne clé (v1) = une progression par héros : on la fusionne une fois (étoiles : OU ; scores : maximum).
+const KEY2 = 'sebgame.progress.v2';
+function blank() { return { player: { best: 0, levels: {} }, tower: { cp: 0, shieldSeen: false } }; }
+
+function migrateV1(raw) {
+  const p = blank();
+  for (const h of Object.values(raw.heroes || {})) {
+    if (h.levels && (h.levels['1'] || h.levels['2'])) { // anciennes sauvegardes : niveaux numérotés
+      if (h.levels['1']) { h.levels.prairie = h.levels['1']; delete h.levels['1']; }
+      if (h.levels['2']) { h.levels.volcan = h.levels['2']; delete h.levels['2']; }
+    }
+    p.player.best = Math.max(p.player.best, h.best || 0);
+    for (const [id, lv] of Object.entries(h.levels || {})) {
+      const t = (p.player.levels[id] ||= { stars: [false, false, false], score: 0 });
+      (lv.stars || []).forEach((on, i) => { if (on) t.stars[i] = true; });
+      t.score = Math.max(t.score, lv.score || 0);
+    }
+  }
+  return p;
+}
 
 export function loadProgress() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && typeof raw === 'object' && raw.heroes) {
-      // anciennes sauvegardes : niveaux numérotés 1 (prairie) et 2 (volcan)
-      for (const h of Object.values(raw.heroes)) {
-        if (h.levels && (h.levels['1'] || h.levels['2'])) {
-          if (h.levels['1']) { h.levels.prairie = h.levels['1']; delete h.levels['1']; }
-          if (h.levels['2']) { h.levels.volcan = h.levels['2']; delete h.levels['2']; }
-        }
-      }
-      return raw;
-    }
+    const v2 = JSON.parse(localStorage.getItem(KEY2) || 'null');
+    if (v2 && typeof v2 === 'object' && v2.player) { v2.tower ||= { cp: 0, shieldSeen: false }; return v2; }
+    const v1 = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (v1 && typeof v1 === 'object' && v1.heroes) { const m = migrateV1(v1); try { localStorage.setItem(KEY2, JSON.stringify(m)); } catch { /* ignore */ } return m; }
   } catch { /* stockage indisponible ou corrompu */ }
   return blank();
 }
 
-function save(p) {
-  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* ignore */ }
+export function saveProgress(p) {
+  try { localStorage.setItem(KEY2, JSON.stringify(p)); } catch { /* ignore */ }
 }
-
-const heroEntry = (p, id) => (p.heroes[id] ||= { best: 0, levels: {} });
+const save = saveProgress;
 
 /**
  * Enregistre un niveau terminé. Renvoie ce qui a changé, pour l'afficher au joueur.
+ * (heroId est conservé pour compatibilité : la progression est commune à tous les personnages.)
  * @returns {{stars:boolean[], newStars:number, record:boolean, prevBest:number}}
  */
 export function recordLevel(heroId, stats) {
   const p = loadProgress();
   const dev = isDevMode(); // mode test : on calcule les étoiles mais on ne sauvegarde rien
-  const h = heroEntry(p, heroId);
+  const h = p.player;
   const lv = (h.levels[stats.level] ||= { stars: [false, false, false], score: 0 });
   const stars = computeStars(stats);
   let newStars = 0;
@@ -80,23 +100,33 @@ export function recordLevel(heroId, stats) {
   return { stars, newStars, record, prevBest };
 }
 
-/** Enregistre un score même sans niveau fini (game over) pour le record du héros. */
+/** Enregistre un score même sans niveau fini (game over) pour le record du joueur. */
 export function recordScore(heroId, score) {
   if (score <= 0 || isDevMode()) return;
   const p = loadProgress();
-  const h = heroEntry(p, heroId);
-  if (score > h.best) { h.best = score; save(p); }
+  if (score > p.player.best) { p.player.best = score; save(p); }
 }
 
 export function levelStars(p, heroId, n) {
-  return p.heroes[heroId]?.levels[n]?.stars || [false, false, false];
+  return p.player.levels[n]?.stars || [false, false, false];
 }
 
 export function heroSummary(p, heroId) {
-  const h = p.heroes[heroId];
   let stars = 0;
-  if (h) for (const lv of Object.values(h.levels)) stars += lv.stars.filter(Boolean).length;
-  return { stars, maxStars: LEVELS.length * 3, best: h ? h.best : 0 };
+  for (const lv of Object.values(p.player.levels)) stars += lv.stars.filter(Boolean).length;
+  return { stars, maxStars: LEVELS.length * 3, best: p.player.best };
+}
+
+/** Étoiles des 14 premiers mondes : la condition pour battre le Concepteur (14 × 3 = 42). */
+export const TOWER_STARS_NEEDED = 38;
+export function towerStars(p) {
+  let n = 0; const miss = [];
+  for (const lv of LEVELS.slice(0, -1)) {
+    const st = p.player.levels[lv.id]?.stars || [false, false, false];
+    n += st.filter(Boolean).length;
+    if (st.some((x) => !x)) miss.push({ id: lv.id, n: lv.n, name: lv.name, stars: st });
+  }
+  return { count: n, need: TOWER_STARS_NEEDED, missing: miss };
 }
 
 /** Un niveau s'ouvre quand le précédent a été fini par n'importe quel héros. */
@@ -109,7 +139,7 @@ export function isLevelUnlocked(p, id) {
   if (isDevMode()) return true;
   const lv = levelInfo(id);
   if (!lv || !lv.requires) return true;
-  return Object.values(p.heroes).some((h) => h.levels[lv.requires]);
+  return !!p.player.levels[lv.requires];
 }
 
 // ------------------------------------------------------------------ codes de défi

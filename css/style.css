@@ -406,3 +406,27 @@ a.btn { text-decoration: none; }
   background: var(--yellow); border-right: 2px solid #fff;
 }
 #app-version { padding: 8px 16px; }
+
+/* --- tableau des étoiles (une seule grille par joueur) --- */
+.stars-dlg { max-width: min(92vw, 520px); }
+.stars-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; text-align: left; max-height: 52vh; overflow: auto; padding: 4px 2px; }
+.stars-grid .sg-name { font: 800 14px/1.3 system-ui, sans-serif; color: #e8f4ff; align-self: center; }
+.stars-grid .sg-st { font-size: 18px; letter-spacing: 2px; color: #3a4a5a; }
+.stars-grid .sg-st .on { color: #ffd54f; text-shadow: 0 0 6px #ffb300; }
+.stars-grid .sg-miss .sg-name { color: #ffb4ab; }
+
+/* --- chrono discret (4 min par monde, hors mode enfant) --- */
+.hud-score .tmr { color: #cfe8ff; opacity: 0.78; font: 800 12px/1 ui-monospace, monospace; letter-spacing: 0.5px; }
+.hud-score .tmr.warn { color: #ffd54f; opacity: 1; }
+.hud-score .tmr.crit { color: #ff5252; opacity: 1; animation: tmrblink 0.5s steps(2) infinite; }
+@keyframes tmrblink { 50% { opacity: 0.25; } }
+
+/* Clavier de code (escape game) */
+.keypad-dlg { max-width: min(92vw, 380px); }
+.kp-legend, .kp-display { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+.kp-chip { min-width: 40px; padding: 6px 8px; border-radius: 10px; font-weight: 800; font-size: 20px; color: #111; text-align: center; border: 2px solid rgba(0,0,0,.35); }
+.kp-chip.empty { background: #37474F; color: #90A4AE; }
+.kp-display .kp-chip { min-width: 52px; font-size: 26px; background: #ECEFF1; }
+.kp-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0; }
+.kp-pad button { font-size: 22px; font-weight: 800; padding: 12px 0; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: #263238; color: #fff; }
+.kp-pad button:active { background: #455A64; }

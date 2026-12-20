@@ -7,7 +7,7 @@
  * ⚠️ À CHAQUE MISE À JOUR du jeu : incrémente VERSION ci-dessous. Les joueurs déjà installés
  * verront alors « Nouvelle version prête » et rechargeront en un tap.
  */
-const VERSION = 'v2.19.0';
+const VERSION = 'v2.23.0';
 const CACHE = `sebgame-${VERSION}`;
 
 const PRECACHE = [
@@ -26,13 +26,13 @@ const PRECACHE = [
   './js/progress.js',
   './js/share.js',
   './js/heroes.js',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/maskable-192.png',
-  './icons/maskable-512.png',
-  './icons/apple-touch-icon.png',
-  './icons/favicon-32.png',
-  './icons/favicon-64.png',
+  './icons/seb-192.png',
+  './icons/seb-512.png',
+  './icons/seb-maskable-192.png',
+  './icons/seb-maskable-512.png',
+  './icons/seb-apple-touch.png',
+  './icons/seb-favicon-32.png',
+  './icons/seb-favicon-64.png',
 ];
 
 self.addEventListener('install', (event) => {

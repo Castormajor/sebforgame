@@ -9,9 +9,9 @@
   <meta name="color-scheme" content="dark">
 
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/seb-favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="icons/seb-favicon-64.png">
+  <link rel="apple-touch-icon" href="icons/seb-apple-touch.png">
 
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -66,6 +66,7 @@
       <footer class="menu-footer">
         <button id="defi-open" class="defi-btn" type="button">🎯 J'AI UN CODE DE DÉFI</button>
         <button id="music-open" class="defi-btn" type="button">🎵 MUSIQUES</button>
+        <button id="stars-open" class="defi-btn" type="button">★ 0/45</button>
         <button id="install-btn" class="install-btn" type="button" hidden>📲 INSTALLER L'APPLICATION</button>
         <p id="ios-tip" class="ios-tip" hidden>
           Pour installer sur iPhone / iPad : touche <b>Partager</b> <span aria-hidden="true">⬆️</span> puis <b>« Sur l'écran d'accueil »</b>.
@@ -111,6 +112,7 @@
           <span id="hud-score">SCORE 000000</span>
           <span id="hud-pigs" class="pigs">🐷 x 00</span>
           <span id="hud-hidden" class="hid" hidden>❔</span>
+          <span id="hud-timer" class="tmr" hidden>4:00</span>
         </div>
 
         <div class="hud-actions">
@@ -207,6 +209,27 @@
         <button id="defi-go" class="btn primary" type="button">RELEVER LE DÉFI</button>
         <button id="defi-cancel" class="btn ghost" type="button">ANNULER</button>
       </div>
+    </div>
+  </div>
+
+  <div id="dlg-keypad" class="overlay neutral" role="dialog" aria-modal="true" aria-labelledby="kp-title" hidden>
+    <div class="dialog keypad-dlg">
+      <h2 id="kp-title" class="dlg-title">🔐 Code de la porte</h2>
+      <p id="kp-sheet" class="dlg-sub"></p>
+      <div id="kp-legend" class="kp-legend"></div>
+      <div id="kp-display" class="kp-display"></div>
+      <p id="kp-msg" class="dlg-note"></p>
+      <div id="kp-pad" class="kp-pad"></div>
+      <div class="dlg-actions"><button id="kp-close" class="btn ghost" type="button">ANNULER</button></div>
+    </div>
+  </div>
+
+  <div id="dlg-stars" class="overlay neutral" role="dialog" aria-modal="true" aria-labelledby="stars-title" hidden>
+    <div class="dialog stars-dlg">
+      <h2 id="stars-title" class="dlg-title">Tes étoiles</h2>
+      <p id="stars-sub" class="dlg-sub"></p>
+      <div id="stars-grid" class="stars-grid"></div>
+      <div class="dlg-actions"><button id="stars-menu" class="btn ghost" type="button" hidden>REVENIR AUX MONDES</button><button id="stars-close" class="btn primary" type="button">FERMER</button></div>
     </div>
   </div>
 

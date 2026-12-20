@@ -186,13 +186,7 @@ export function generateWorld1_1() {
   const boss = new BossPig({ x: 92 * TILE_SIZE, y: GROUND_Y - 66, health: 3, maxHealth: 3 });
 
   // 4. Escalier jusqu'au drapeau
-  const stairStart = 101;
-  for (let step = 1; step <= 6; step++) {
-    const stepTileX = stairStart + (step - 1);
-    for (let h = 1; h <= step; h++) {
-      blocks.push(new Block({ id: blockId++, x: stepTileX * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.BRICK }));
-    }
-  }
+  // (plus d'escalier : on se place devant la porte et on appuie sur ↓)
 
   // Ennemis avant le boss (la parité de l'id est lue après incrément, comme en Kotlin)
   for (const tile of [8, 12, 17, 26, 33, 38, 44, 55, 63, 73]) {
@@ -342,18 +336,15 @@ export function generateWorld1_2() {
   }
 
   // Plus d'oiseaux, de chauves-souris ni de canons : seulement des petites bêtes de lave qui marchent
-  for (const tile of [14, 26, 36, 47, 58, 70, 83]) {
-    const id = enemyId++;
-    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 40, vx: enemyId % 2 === 0 ? -60 : 60, type: EnemyType.GROUND_WALKER }));
-  }
+  // Quatre créatures de volcan (+35 % d'ennemis, certains par deux)
+  const volcSkins = ['drake', 'lavablob', 'golem', 'imp'];
+  [14, 20, 26, 31, 36, 47, 52, 58, 64, 70, 76, 83, 87].forEach((tile, i) => {
+    const id = enemyId++; const skin = volcSkins[i % 4];
+    const sp = skin === 'golem' ? 42 : skin === 'imp' ? 78 : 60;
+    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 40, vx: enemyId % 2 === 0 ? -sp : sp, type: EnemyType.GROUND_WALKER, skin }));
+  });
 
-  const stairStart = 112;
-  for (let step = 1; step <= 6; step++) {
-    const stepTileX = stairStart + (step - 1);
-    for (let h = 1; h <= step; h++) {
-      blocks.push(new Block({ id: blockId++, x: stepTileX * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.BRICK }));
-    }
-  }
+  // (plus d'escalier : on se place devant la porte et on appuie sur ↓)
 
   const flagPole = new FlagPole(120 * TILE_SIZE, GROUND_Y - 8 * TILE_SIZE, GROUND_Y);
 
@@ -433,7 +424,6 @@ export function generateWorldRave() {
   const boss = makeBoss('bat', arena);
 
   // Escalier de gradins jusqu'au drapeau
-  for (let step = 1; step <= 6; step++) for (let h = 1; h <= step; h++) blocks.push(new Block({ id: blockId++, x: (101 + step - 1) * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.BRICK }));
   const flagPole = new FlagPole(110 * TILE_SIZE, GROUND_Y - 8 * TILE_SIZE, GROUND_Y);
   const castleX = 114 * TILE_SIZE;
   for (let cx = 114; cx <= 120; cx++) for (let cy = 1; cy <= 4; cy++) {
@@ -865,7 +855,6 @@ function buildThemedLevel({ levelNumber, bossKind, bgFn, content }) {
   if (bossKind === 'sandman') {
     for (const [tx, ty] of [[88, 2], [89, 2], [93, 3], [94, 3]]) blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.CLOUD, fade: false, coinsRemaining: 0 }));
   }
-  for (let step = 1; step <= 6; step++) for (let h = 1; h <= step; h++) blocks.push(new Block({ id: blockId++, x: (101 + step - 1) * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.BRICK }));
   const flagPole = new FlagPole(110 * T, GROUND_Y - 8 * T, GROUND_Y);
   const castleX = 114 * T;
   for (let cx = 114; cx <= 120; cx++) for (let cy = 1; cy <= 4; cy++) {
@@ -891,8 +880,8 @@ export function generateWorldDream() {
     content: (k) => {
       const T = TILE_SIZE;
       let cid = 60000;
-      const cloud = (tx, ty, w = 1, fade = false) => {
-        for (let i = 0; i < w; i++) k.blocks.push(new Block({ id: cid++, x: (tx + i) * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.CLOUD, fade, coinsRemaining: 0 }));
+      const cloud = (tx, ty, w = 1, fade = false, skip = []) => {
+        for (let i = 0; i < w; i++) if (!skip.includes(tx + i)) k.blocks.push(new Block({ id: cid++, x: (tx + i) * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.CLOUD, fade, coinsRemaining: 0 }));
       };
       const fences = [10, 15, 19, 24, 28, 33, 37, 42, 46, 51, 55, 60, 64, 69, 73, 78, 82];
       for (const t of fences) k.rock(t);
@@ -905,9 +894,9 @@ export function generateWorldDream() {
       k.brick(43, 4); k.mystery(44, 4, 'life'); k.brick(45, 4); k.coinRow(43, 45, 5.7);
       k.mystery(75, 4); k.brick(76, 4); k.coinRow(75, 76, 5.7);
       // Étage de nuages : un plancher permanent, puis un escalier de nuages qui s'effacent, puis un dernier plancher
-      cloud(29, 5, 6); k.mystery(31, 5, 'star'); k.coinRow(29, 34, 6.4);
+      cloud(29, 5, 6, false, [31]); k.mystery(31, 5, 'star'); k.coinRow(29, 34, 6.4);
       cloud(48, 3, 2, true); cloud(51, 4, 2, true); cloud(54, 5, 2, true); cloud(57, 5, 2, true); k.coinRow(48, 58, 6.4);
-      cloud(64, 5, 6); k.mystery(66, 5, 'grow'); k.coinRow(64, 69, 6.4);
+      cloud(64, 5, 6, false, [66]); k.mystery(66, 5, 'grow'); k.coinRow(64, 69, 6.4);
       for (const [t, sk, sp] of [[14, 'clock', 88], [27, 'clock', 88], [40, 'clock', 88], [53, 'clock', 88], [70, 'clock', 88], [80, 'clock', 88]]) k.walker(t, sk, sp);
       for (const t of [31, 48, 62, 74]) k.hopper(t, 'slipper');
       for (const t of [20, 44, 70]) k.flyer(t, 'zzz', 125);
@@ -1140,7 +1129,7 @@ export const LEVEL_DEFS = {
   rue: {
     id: 'rue', icon: '📯', name: 'La Rue', look: 'street', generate: generateWorldStreet, flagRule: null,
     singleJump: false, crossFire: false, resetLives: true,
-    mission: { need: 3, name: 'feux', icon: '🚦', reject: 'Drapeau bloqué : mets les feux au vert', rejectFn: (n) => `🚦 Drapeau bloqué : il reste ${n} feu${n > 1 ? 'x' : ''} à mettre au vert` },
+    mission: { need: 3, name: 'feux', icon: '🚦', reject: 'Porte bloquée : mets les feux au vert', rejectFn: (n) => `🚦 Porte bloquée : il reste ${n} feu${n > 1 ? 'x' : ''} à mettre au vert` },
     announce: '🚦 METS LES 3 FEUX AU VERT !', announceTime: 5, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
@@ -1148,7 +1137,7 @@ export const LEVEL_DEFS = {
     id: 'maison', icon: '🐟', name: 'La Maison', look: 'house', generate: generateWorldHouse, flagRule: null,
     singleJump: false, crossFire: false, resetLives: true,
     announce: '🧶 TROUVE LES 3 PELOTES DE LAINE !', announceTime: 5, announceBig: true,
-    mission: { need: 3, name: 'pelotes', icon: '🧶', reject: 'Drapeau bloqué : retrouve les pelotes de laine', rejectFn: (n) => `🧶 Drapeau bloqué : il reste ${n} pelote${n > 1 ? 's' : ''} de laine` },
+    mission: { need: 3, name: 'pelotes', icon: '🧶', reject: 'Porte bloquée : retrouve les pelotes de laine', rejectFn: (n) => `🧶 Porte bloquée : il reste ${n} pelote${n > 1 ? 's' : ''} de laine` },
     post: (L) => placeHouseExtras(L),
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
@@ -1201,16 +1190,16 @@ export const LEVEL_DEFS = {
   },
   bureau: {
     id: 'bureau', icon: '🔐', name: "L'Escape game", look: 'office', generate: generateWorldOffice, flagRule: null,
-    mission: { need: 4, name: 'chiffres du code', reject: 'La porte est verrouillée : il manque des chiffres du code' },
+    mission: { need: 4, name: 'chiffres du code', reject: 'La porte est verrouillée : il manque des chiffres du code' }, keypad: true,
     singleJump: false, crossFire: false, resetLives: true,
     announce: '🔐 ESCAPE GAME : TROUVE LES 4 CHIFFRES DU CODE !',
     announceTime: 5, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
   pdg: {
-    id: 'pdg', icon: '👔', name: 'Le Bureau du PDG', look: 'office', generate: generateWorldCeo, flagRule: null, noStretch: true,
+    id: 'pdg', icon: '🗼', name: 'La Tour du Concepteur', look: 'executive', generate: generateWorldCeo, flagRule: null, tower: true, noTimer: true,
     singleJump: false, crossFire: false, resetLives: true,
-    announce: '👔 MÉGA BOSS FINAL : LE PDG GÉANT !',
+    announce: '🗼 LA TOUR DU CONCEPTEUR : 5 SALLES, 5 CLÉS USB',
     announceTime: 4, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
@@ -1542,7 +1531,11 @@ LEVEL_DEFS.parc.post = (L) => {
   for (let t = 24; t < lim; t += 30) { const c = put(t, 8); if (c !== null) L.slides.push({ from: c - 3, to: c + 3 }); }
 
   L.springs = []; L.springSkin = 'tramp';
-  const trTiles = []; for (let i = 0; i < 8; i++) trTiles.push(put(Math.round(8 + (lim - 14) * (i / 7)), 6));
+  // Pas de trampoline sous un bloc : on exige 5 tuiles de dégagement au-dessus
+  const solidHigh = L.blocks.filter((b) => b.type !== BlockType.GROUND && b.y + b.height > GROUND_Y - 5 * T + 2);
+  const clearTr = (t) => !solidHigh.some((b) => b.x / T > t - 1.6 && b.x / T < t + 1.8);
+  const putTr = (t0) => { for (let d = 0; d < 16; d++) for (const s of [d, -d]) { const t = t0 + s; if (clear(t, 1.5, 6) && clearTr(t)) { used.push(t); return t; } } return null; };
+  const trTiles = []; for (let i = 0; i < 8; i++) trTiles.push(putTr(Math.round(8 + (lim - 14) * (i / 7))));
   trTiles.filter((t) => t !== null).forEach((t, i) => L.springs.push(Object.assign(new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }), { skin: 'tramp', power: 1500 })));
 
   L.mud = [];
@@ -1563,22 +1556,123 @@ LEVEL_DEFS.bureau.post = (L) => {
   const nearest = (t, gap = 4) => { for (const m of [3.2, 2.2, 1.5]) for (let d = 0; d < 16; d++) { if (clear(t + d, m, gap)) return t + d; if (clear(t - d, m, gap)) return t - d; } return null; };
   const put = (t, gap) => { const c = nearest(t, gap); if (c !== null) used.push(c); return c; };
 
-  // code secret tiré au sort à chaque partie ; un indice par salle (4 salles)
+  // code secret tiré au sort à chaque partie ; 4 indices, 4 défis différents :
+  //   1) chiffre en hauteur (trampoline)  2) chiffre entre deux lasers  3) chiffre porté par un stagiaire qui fuit  4) chiffre dans le coffre (s'ouvre quand on a les trois autres)
   L.code = [0, 1, 2, 3].map(() => Math.floor(Math.random() * 10));
+  L.order = [0, 1, 2, 3].sort(() => Math.random() - 0.5); // ordre de saisie donné par la feuille que lâche le boss
   L.clues = [0.2, 0.4, 0.62, 0.84].map((f, i) => {
     const t = put(Math.round(lim * f), 8) ?? Math.round(lim * f);
-    return { id: i + 1, x: t * T + 20, y: GROUND_Y - 120, digit: L.code[i], got: false };
+    return { id: i + 1, idx: i, x: t * T + 20, y: GROUND_Y - 120, digit: L.code[i], got: false, tile: t, lock: i === 2 ? 'carrier' : i === 3 ? 'safe' : null };
   });
   L.enemies = L.enemies.filter((n) => !L.clues.some((c) => Math.abs(n.x - c.x) < 4 * T));
+  // 1) en hauteur : un trampoline juste dessous
+  L.clues[0].y = GROUND_Y - 175;
+  L.springs = [new Spring({ id: 1, x: L.clues[0].tile * T - 6, y: GROUND_Y - 22 })]; L.springs[0].power = 1500; L.springs[0].skin = 'bed';
+  // 3) le stagiaire qui porte le chiffre
+  const carrier = new Enemy({ id: 9001, x: L.clues[2].tile * T, y: GROUND_Y - 42, vx: 90, type: EnemyType.GROUND_WALKER, skin: 'intern' });
+  carrier.carrier = true; L.enemies.push(carrier); L.clues[2].carrierId = 9001;
 
   // lasers : un faisceau vertical qui s'allume en rythme (alerte avant) ; à enjamber d'un saut
   L.steams = [];
   const laserTiles = []; for (let t = 11; t < lim; t += 14) laserTiles.push(put(t, 4));
   laserTiles.filter((t) => t !== null).forEach((t, i) => L.steams.push({ id: i + 1, kind: 'laser', x: t * T + 12, w: 16, h: 105, period: 4.4, off: i * 0.9 }));
 
-  L.springs = []; L.springSkin = 'bed';
+  // 2) deux lasers de part et d'autre du chiffre n°2
+  const c2 = L.clues[1].tile;
+  [c2 - 2, c2 + 2].forEach((t, i) => L.steams.push({ id: 90 + i, kind: 'laser', x: t * T + 12, w: 16, h: 105, period: 4.4, off: i * 2.2 }));
+  L.springSkin = 'bed';
   L.cars = []; L.poles = []; L.trafficZones = [];
   return L;
 };
 
-LEVEL_DEFS.prairie.thirdStar = { type: 'time', value: 300, label: 'Finir en moins de 5 minutes' };
+
+// Défi de la 3e étoile, propre à chaque monde (v2.21)
+LEVEL_DEFS.prairie.thirdStar = { type: 'time', value: 120, label: 'Finir en moins de 2 minutes' };
+LEVEL_DEFS.rue.thirdStar = { type: 'stomps', value: 10, label: 'Écraser 10 ennemis' };
+LEVEL_DEFS.maison.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
+LEVEL_DEFS.plage.thirdStar = { type: 'time', value: 180, label: 'Finir en moins de 3 minutes' };
+LEVEL_DEFS.volcan.thirdStar = { type: 'flame', value: 0, label: 'Ne toucher aucune flamme' };
+LEVEL_DEFS.vaches.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
+LEVEL_DEFS.parc.thirdStar = { type: 'time', value: 150, label: 'Finir en moins de 2 min 30' };
+LEVEL_DEFS.soins.thirdStar = { type: 'slip', value: 0, label: 'Ne glisser sur aucune flaque' };
+LEVEL_DEFS.hopital.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
+LEVEL_DEFS.bureau.thirdStar = { type: 'codeErr', value: 0, label: 'Trouver le code sans aucune erreur' };
+LEVEL_DEFS.pdg.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le Concepteur sans être touché' };
+// Part d'objets à ramasser pour la 2e étoile (100 % pour les bougies et les vaches)
+LEVEL_DEFS.cimetiere.pigRatio = 1; LEVEL_DEFS.vaches.pigRatio = 1; LEVEL_DEFS.espace.pigRatio = 0.6;
+
+// Vaches : rondins qui roulent, chargent un ennemi, rebondissent puis s'arrêtent au premier obstacle (v2.21)
+LEVEL_DEFS.vaches.post = (L) => {
+  const T = TILE_SIZE; const lim = Math.floor(L.arena.left / T) - 10; L.logs = [];
+  const solidT = L.blocks.filter((b) => b.type !== BlockType.GROUND).map((b) => b.x / T);
+  const springT = (L.springs || []).map((s) => s.x / T);
+  const free = (c) => !solidT.some((x) => Math.abs(x - c) < 3) && !springT.some((x) => Math.abs(x - c) < 3.5);
+  let last = -99;
+  for (let c = 16; c < lim && L.logs.length < 5; c++) {
+    if (c - last < 24 || !free(c)) continue;
+    L.logs.push({ x: c * T, y: GROUND_Y - 30, width: 64, height: 30, vx: 0 }); last = c;
+  }
+  return L;
+};
+
+// Menaces venues d'en haut (v2.21) : objets qui tombent du plafond (ombre d'alerte d'1 s), dans les mondes 11 à 15
+function addDrops(id, skin, from, step) {
+  const def = LEVEL_DEFS[id]; const prev = def.post;
+  def.post = (L) => {
+    const out = prev ? prev(L) : L;
+    out.hazards = out.hazards || [];
+    let hid = 900;
+    const lim = out.arena ? Math.floor(out.arena.left / TILE_SIZE) - 10 : 100;
+    for (let t = from; t < lim; t += step) out.hazards.push({ id: hid++, kind: 'drop', skin, x: t * TILE_SIZE, w: 7 * TILE_SIZE });
+    return out;
+  };
+}
+addDrops('parc', 'box', 22, 30);
+addDrops('soins', 'box', 24, 30);
+addDrops('hopital', 'box', 24, 28);
+addDrops('bureau', 'box', 22, 26);
+addDrops('pdg', 'box', 16, 24);
+
+// La Tour du Concepteur : 5 salles-rappel, 5 clés USB, 2 points de passage (début des salles 4 et 5), pas de chrono
+(function towerPost() {
+  const def = LEVEL_DEFS.pdg; const prev = def.post;
+  def.post = (L) => {
+    const out = prev ? prev(L) : L; const T = TILE_SIZE;
+    const lim = Math.floor(out.arena.left / T) - 12; const n = 5; const span = (lim - 6) / n;
+    const names = ['HALL NÉON', 'GRAVITÉ FAIBLE', 'SALLE DES SERVEURS', 'NUAGES DE DONNÉES', 'SÉCURITÉ'];
+    out.rooms = names.map((name, i) => ({ name, from: Math.round(6 + i * span), to: i === n - 1 ? Math.floor(out.arena.left / T) : Math.round(6 + (i + 1) * span) }));
+    out.rooms[0].from = 0;
+    out.keys = out.rooms.map((r, i) => ({ id: i + 1, x: (r.from + (r.to - r.from) * 0.62) * T, y: GROUND_Y - (i === 1 ? 190 : i === 3 ? 170 : 90), got: false }));
+    // salle 3 : colonnes de surchauffe
+    out.fireTraps = out.fireTraps || [];
+    const r3 = out.rooms[2]; let fid = 700;
+    for (let t = r3.from + 5; t < r3.to - 3; t += 6) out.fireTraps.push(new FireTrap({ id: fid++, x: t * T, y: GROUND_Y, width: T, geyserHeight: GROUND_Y + 20, column: true }));
+    // salle 4 : plateformes-nuages qui s'effacent, avec des lingots
+    const r4 = out.rooms[3]; let cid = 71000;
+    const rockT = out.blocks.filter((b) => b.type === BlockType.ROCK || b.type === BlockType.BRICK || b.type === BlockType.MYSTERY_ACTIVE).map((b) => b.x / T);
+    for (let t = r4.from + 4; t < r4.to - 4; t += 7) {
+      if (rockT.some((x) => x > t - 4 && x < t + 7)) continue; // jamais à côté d'un rocher ou d'un bloc : on bloquerait les sauts
+      for (let i = 0; i < 3; i++) out.blocks.push(new Block({ id: cid++, x: (t + i) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.CLOUD, fade: true, coinsRemaining: 0 }));
+    }
+    // salle 5 : lasers supplémentaires
+    out.hazards = out.hazards || []; const r5 = out.rooms[4]; let hid = 800;
+    for (let t = r5.from + 6; t < r5.to - 4; t += 8) out.hazards.push({ id: hid++, kind: 'laser', x: t * T, w: 2 * T });
+    return out;
+  };
+})();
+
+// Plus de volatiles dans les mondes 11 à 15 : deux hauteurs (bas : à enjamber en sautant, haut : à éviter) (v2.21)
+function addFlyers(id, skin, tiles) {
+  const def = LEVEL_DEFS[id]; const prev = def.post;
+  def.post = (L) => {
+    const out = prev ? prev(L) : L; const lim = out.arena ? Math.floor(out.arena.left / TILE_SIZE) - 12 : 100;
+    let eid = 95000 + id.length * 100;
+    tiles.forEach((t, i) => { if (t >= lim) return; const y = GROUND_Y - (i % 2 ? 150 : 95); const fe = new Enemy({ id: eid++, x: t * TILE_SIZE, y, baseY: y, vx: -50, type: EnemyType.FLYER, skin }); if (id === 'pdg' && t >= 36) fe.shoots = true; out.enemies.push(fe); });
+    return out;
+  };
+}
+addFlyers('parc', 'balloon', [30, 52, 75, 100, 125]);
+addFlyers('soins', 'steamcloud', [34, 58, 84, 110, 132]);
+addFlyers('hopital', 'microbe', [28, 50, 72, 96, 120, 140]);
+addFlyers('bureau', 'camera', [34, 60, 90, 118, 138]);
+addFlyers('pdg', 'camera', [48, 74, 100, 124, 138]);
