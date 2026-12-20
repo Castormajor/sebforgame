@@ -95,7 +95,7 @@ function syncKid() {
     btn.setAttribute('aria-pressed', String(kidMode));
     btn.title = kidMode ? 'Mode enfant activé' : 'Mode enfant désactivé';
   }
-  $('#over-title').textContent = kidMode ? 'Perdu !' : 'Puteputepute !';
+  $('#over-title').textContent = 'Perdu !';
 }
 function toggleKid() {
   audio.unlock();

@@ -260,6 +260,8 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   const level = engine.level;
   curLevel = level;
   T = lookFor(engine);
+  curLevelId = engine.currentLevel;
+  curEngine = engine;
   const extraY = Math.max(0, viewH - BASE_H); // en portrait : on garde le sol calé en bas
 
   // 1. Ciel (Prairie de jour : le ciel suit l'avancée du joueur dans le niveau)
@@ -349,6 +351,8 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   for (const proj of engine.projectiles) {
     if (proj.active && proj.x >= camX - 30 && proj.x <= camX + viewW + 30) drawProjectile(proj, camX);
   }
+  drawFog(level, camX, viewW);
+  drawHazards(level, camX, viewW);
 
   for (const m of level.mud || []) {
     if (m.x + m.width >= camX && m.x <= camX + viewW) drawMud(m, camX);
@@ -1162,6 +1166,18 @@ function drawBlock(block, camX) {
   const neon = T.kind === 'neon';
 
   switch (block.type) {
+    case BlockType.CLOUD: {
+      const fading = block.fadeT > 0;
+      if (fading && Math.sin(block.fadeT * 45) > 0.1) c.globalAlpha = 0.4;
+      const wf = block.fade ? '#E8F6FF' : '#FFFFFF';
+      fillRR(wf, rx, ry + 9, w, h - 15, 10);
+      strokeRR('#A9C2E4', rx + 0.5, ry + 9.5, w - 1, h - 16, 10, 1.5);
+      circ(wf, 11, rx + w * 0.3, ry + 10); circ(wf, 9, rx + w * 0.72, ry + 9);
+      if (block.fade) fillR('#8EC9F5', rx + 10, ry + h - 13, w - 20, 3);
+      c.globalAlpha = 1;
+      break;
+    }
+
     case BlockType.GROUND:
       if (T.space) {
         if (ry > GROUND_Y_DRAW + 1) break; // rangées profondes : invisibles (on ne tombe jamais)
@@ -1262,6 +1278,7 @@ function drawBlock(block, camX) {
     }
 
     case BlockType.BRICK:
+      if (drawWorldBrick(curLevelId, rx, ry, w, h)) break;
       if (neon) {
         fillRR(T.fill2, rx + 1, ry + 1, w - 2, h - 2, 4);
         halo(T.line2, 0.9, (col) => strokeRR(col, rx + 1.5, ry + 1.5, w - 3, h - 3, 4, 2));
@@ -1283,16 +1300,16 @@ function drawBlock(block, camX) {
       break;
 
     case BlockType.MYSTERY_ACTIVE:
-      if (neon) {
+      if (false) {
         fillRR(T.fill2, rx + 1, ry + 1, w - 2, h - 2, 7);
         halo(T.gold, 0.35, (col) => strokeRR(col, rx + 1, ry + 1, w - 2, h - 2, 7, 6));
         strokeRR(T.gold, rx + 1.5, ry + 1.5, w - 3, h - 3, 7, 2.5);
         drawSnout(rx + w / 2, ry + h / 2, 22, T.fill2, T.gold, T.gold);
       } else {
-        fillRR(T.gold, rx + 1, ry + 1, w - 2, h - 2, 7);
-        strokeRR(T.goldDark, rx + 1, ry + 1, w - 2, h - 2, 7, 2.5);
+        fillRR('#FFC107', rx + 1, ry + 1, w - 2, h - 2, 7);
+        strokeRR('#8A5A00', rx + 1, ry + 1, w - 2, h - 2, 7, 2.5);
         halo('#FFFFFF', 0.55, (col) => fillRR(col, rx + 5, ry + 5, w * 0.35, 4, 2));
-        drawSnout(rx + w / 2, ry + h / 2 + 1, 22, '#FF80AB', '#C2185B', '#C2185B');
+        drawSnout(rx + w / 2, ry + h / 2 + 1, 24, '#FFFFFF', '#B3261E');
       }
       break;
 
@@ -1375,6 +1392,28 @@ function drawFireTrap(trap, camX) {
   const ry = trap.y;
   const w = trap.width;
   const phase = trap.currentPhase();
+
+  if (trap.column) {
+    // Colonne de flamme d'une case : petite flamme au sol, avertissement, puis colonne jusqu'en haut
+    const t = trap.cycleTime;
+    const cxm = rx + w / 2;
+    fillR('#2B1408', rx + 2, ry, w - 4, 10);
+    if (phase === FireTrapPhase.ERUPTING) {
+      c.globalAlpha = 0.92;
+      polyFill('#FF1744', [[rx + 3, ry], [rx + 6, ry - 120], [rx + 2, ry - 240], [cxm, -10], [rx + w - 2, ry - 240], [rx + w - 6, ry - 120], [rx + w - 3, ry]]);
+      c.globalAlpha = 1;
+      polyFill('#FF9100', [[rx + 9, ry], [rx + 11, ry - 140], [cxm, 10], [rx + w - 11, ry - 140], [rx + w - 9, ry]]);
+      polyFill('#FFEB3B', [[rx + 15, ry], [cxm, 40], [rx + w - 15, ry]]);
+    } else {
+      const warn = phase === FireTrapPhase.WARNING;
+      const flick = Math.sin(t * (warn ? 22 : 9)) * (warn ? 5 : 2);
+      const h = (warn ? 38 : 16) + flick;
+      polyFill(warn ? '#FF1744' : '#FF6D00', [[rx + 8, ry], [rx + 11, ry - h * 0.55], [cxm, ry - h], [rx + w - 11, ry - h * 0.55], [rx + w - 8, ry]]);
+      polyFill('#FFD600', [[rx + 14, ry], [cxm, ry - h * 0.62], [rx + w - 14, ry]]);
+      if (warn && Math.sin(t * 18) > 0) polyFill('#FF1744', [[cxm, ry - h - 24], [cxm + 9, ry - h - 8], [cxm - 9, ry - h - 8]]);
+    }
+    return;
+  }
 
   // Bassin de pierre volcanique
   fillR('#2B1408', rx, ry, w, 20);
@@ -1551,6 +1590,8 @@ function drawEnemy(enemy, camX) {
   if (enemy.type === EnemyType.GROUND_WALKER && enemy.skin === 'clock') { drawClock(enemy, camX); return; }
   if (enemy.type === EnemyType.GROUND_WALKER && enemy.skin === 'skeleton') { drawSkeleton(enemy, camX); return; }
   if (enemy.type === EnemyType.GROUND_WALKER && enemy.skin === 'alien') { drawAlien(enemy, camX); return; }
+  if (enemy.skin === 'nightmare') { drawNightmare(enemy, camX); return; }
+  if (enemy.skin === 'zombie') { drawZombie(enemy, camX); return; }
   if (enemy.skin === 'slipper') { drawSlipper(enemy, camX); return; }
   if (enemy.skin === 'pumpkin') { drawPumpkin(enemy, camX); return; }
   if (enemy.skin === 'chicken') { drawChicken(enemy, camX); return; }
@@ -1942,8 +1983,9 @@ function drawPumpkin(en, camX) {
 function drawGhost(en, camX) {
   const rx = en.x - camX; const ry = en.y; const w = en.width;
   const t = beat2();
-  c.globalAlpha = en.shy ? 0.45 : 0.92;
-  glow(rx + w / 2, ry + 20, 34, '#B9F6FF', 0.3);
+  const blinking = en.faded ? 0.12 : (en.blinkT !== undefined && (en.blinkT % 4.2) > 2.7 && Math.sin(t * 40) > 0 ? 0.35 : 1);
+  c.globalAlpha = (en.shy ? 0.45 : 0.92) * blinking;
+  glow(rx + w / 2, ry + 20, 34, '#B9F6FF', 0.3 * blinking);
   const wob = Math.sin(t * 4 + en.id) * 3;
   polyFill('#F3F7FF', [[rx + 3, ry + 38], [rx + 2, ry + 14], [rx + 10, ry + 3], [rx + w / 2, ry], [rx + w - 10, ry + 3], [rx + w - 2, ry + 14], [rx + w - 3, ry + 38],
     [rx + w - 9, ry + 33 + wob], [rx + w - 15, ry + 39], [rx + w / 2, ry + 33 - wob], [rx + 15, ry + 39], [rx + 9, ry + 33 + wob]]);
@@ -2064,10 +2106,14 @@ function drawMissionItems(level, camX, viewW) {
   for (const s of level.sheep || []) {
     const rx = s.x - camX; if (rx < -40 || rx > viewW + 40) continue;
     const hop = s.hop > 0 ? Math.sin((0.8 - s.hop) / 0.8 * Math.PI) * 34 : Math.abs(Math.sin(t * 2 + s.id)) * 2;
-    const by = GROUND_Y_REF - 40 - hop;
-    oval('#FFFFFF', rx - 15, by - 22, 30, 20); ovalS('#B0BEC5', rx - 15, by - 22, 30, 20, 1.8);
-    for (const dx of [-9, 0, 9]) circ('#FFFFFF', 6.5, rx + dx, by - 22);
-    oval('#37474F', rx + 8, by - 22, 14, 13); circ('#FFFFFF', 1.8, rx + 17, by - 18); circ('#111', 1, rx + 17.5, by - 18);
+    const by = GROUND_Y_REF - 40 - hop - (s.air || 0);
+    const dir = s.vx < 0 ? -1 : 1;
+    const wool = s.gold ? '#FFD54F' : '#FFFFFF'; const edge = s.gold ? '#C79100' : '#B0BEC5';
+    if (s.gold) glow(rx, by - 12, 54, '#FFE082', 0.45);
+    oval(wool, rx - 15, by - 22, 30, 20); ovalS(edge, rx - 15, by - 22, 30, 20, 1.8);
+    for (const dx of [-9, 0, 9]) circ(wool, 6.5, rx + dx, by - 22);
+    const hx = dir > 0 ? rx + 8 : rx - 22;
+    oval('#37474F', hx, by - 22, 14, 13); circ('#FFFFFF', 1.8, rx + dir * 17, by - 18); circ('#111', 1, rx + dir * 17.5, by - 18);
     line('#37474F', rx - 8, by - 3, rx - 8, by + 3, 2.4); line('#37474F', rx + 6, by - 3, rx + 6, by + 3, 2.4);
     if (s.counted) { text('z', rx + 14, by - 30 - ((t * 14) % 10), '#FFFFFF', 11); }
   }
@@ -2831,6 +2877,7 @@ function drawBossKind(boss, camX, viewW) {
   const rx = boss.x - camX; const ry = boss.y; const w = boss.width; const h = boss.height;
   if (boss.kind === 'cowship') drawCowBeam(boss, camX);
   else if (boss.beam) drawAlienBeam(boss, camX);
+  if (boss.ray) drawAlienRay(boss.ray, camX);
   if (boss.kind === 'shark' && boss.curH < 12 && boss.state !== 'DEFEATED' && boss.state !== 'INTRO') {
     if ((boss.state === 'SWIM' || boss.state === 'WARN')) drawSharkKingFin(boss, camX);
     return;
@@ -3025,6 +3072,24 @@ function drawBossProjectile(bp, camX) {
 function drawProjectile(proj, camX) {
   const rx = proj.x - camX;
   const r = proj.radius;
+  if (proj.skin === 'bigball' || proj.skin === 'stretcher') {
+    const sp = proj.x * 0.04;
+    if (proj.skin === 'stretcher') {
+      fillRR('#ECEFF1', rx - 26, proj.y - 6, 52, 12, 4); strokeRR('#78909C', rx - 26, proj.y - 6, 52, 12, 4, 2);
+      fillRR('#E53935', rx - 4, proj.y - 4, 8, 8, 1);
+      circ('#37474F', 6, rx - 16, proj.y + 12); circ('#37474F', 6, rx + 16, proj.y + 12);
+    } else {
+      circ('#E53935', proj.radius, rx, proj.y); circ('#FFD54F', proj.radius * 0.6, rx + Math.cos(sp) * 4, proj.y + Math.sin(sp) * 4);
+      circ('#1E88E5', proj.radius * 0.3, rx - Math.cos(sp) * 8, proj.y - Math.sin(sp) * 8);
+    }
+    return;
+  }
+  if (proj.skin === 'bone') {
+    c.save(); c.translate(rx, proj.y); c.rotate(proj.x * 0.05);
+    line('#ECEFF1', -9, 0, 9, 0, 4); circ('#ECEFF1', 3.4, -9, -2); circ('#ECEFF1', 3.4, -9, 2); circ('#ECEFF1', 3.4, 9, -2); circ('#ECEFF1', 3.4, 9, 2);
+    c.restore();
+    return;
+  }
   if (T.space) {
     glow(rx, proj.y, r * 3, '#C77DFF', 0.5);
     circ('#C77DFF', r * 1.2, rx, proj.y);
@@ -3061,9 +3126,12 @@ function drawBanner(viewW, message, timer, o) {
 }
 
 let lanternMode = false; let lanternLit = false;
+let curLevelId = ''; let curEngine = null;
 function drawFlagPole(flag, camX) {
   const rx = flag.x - camX;
-  if (lanternMode) { drawLantern(flag, rx); return; }
+  drawEndDoor(flag, rx);
+  if (lanternMode) { drawLantern(flag, rx - 44); return; }
+  return;
   const neon = T.kind === 'neon';
   fillRR(neon ? T.fill2 : T.grass, rx - 11, flag.bottomY - 20, 28, 20, 5);
   strokeRR(neon ? T.pennant : T.grassDark, rx - 11, flag.bottomY - 20, 28, 20, 5, 2);
@@ -4037,4 +4105,197 @@ function drawPdg(boss, rx, ry, w, h) {
   if (ph === 3) for (let k = 0; k < 3; k++) { c.globalAlpha = 0.55; circ('#FFFFFF', 6, rx + w / 2 - 34 + k * 34, ry - 6 - ((t * 40 + k * 14) % 24)); c.globalAlpha = 1; } // la vapeur lui sort des oreilles
   if (wind) text('!!!', rx + w / 2, ry - 22, '#FF1744', 24, 'center');
   c.restore();
+}
+
+function drawNightmare(e, camX) {
+  const rx = e.x - camX; const by = e.y;
+  if (e.warn > 0) {
+    // avertissement : yeux qui clignotent au bord gauche de l'écran
+    if (Math.sin(e.warn * 26) > -0.2) {
+      circ('#FFEB3B', 5, 12, GROUND_Y_REF - 24); circ('#FFEB3B', 5, 28, GROUND_Y_REF - 24);
+      text('!', 20, GROUND_Y_REF - 62, '#FF5252', 30, 'center');
+    }
+    return;
+  }
+  c.globalAlpha = 0.9;
+  polyFill('#6A1B9A', [[rx + 4, by + 8], [rx - 30, by + 18], [rx - 8, by + 24], [rx - 34, by + 36], [rx + 4, by + 34]]);
+  oval('#4A148C', rx, by, 48, 42);
+  c.globalAlpha = 1;
+  circ('#FFEB3B', 5, rx + 30, by + 15); circ('#FFEB3B', 5, rx + 41, by + 15);
+  circ('#111', 2, rx + 32, by + 15); circ('#111', 2, rx + 43, by + 15);
+  line('#FF5252', rx + 26, by + 30, rx + 31, by + 26, 2); line('#FF5252', rx + 31, by + 26, rx + 36, by + 31, 2); line('#FF5252', rx + 36, by + 31, rx + 42, by + 26, 2);
+}
+
+function drawZombie(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const cx = rx + w / 2;
+  if (en.hidden) {
+    // tertre de terre et main verte qui sort quand l'avertissement commence
+    oval('#4E342E', cx - 22, GROUND_Y_REF - 8, 44, 12);
+    if (en.warn !== undefined) {
+      const rise = Math.min(1, (1 - en.warn) * 1.4); const sh = Math.sin(beat2() * 30) * 2;
+      line('#7CB342', cx + sh, GROUND_Y_REF - 6, cx + sh, GROUND_Y_REF - 6 - 26 * rise, 5);
+      for (const dx of [-5, -2, 2, 5]) line('#7CB342', cx + sh + dx, GROUND_Y_REF - 6 - 26 * rise, cx + sh + dx * 1.3, GROUND_Y_REF - 14 - 26 * rise, 2.4);
+    }
+    return;
+  }
+  if (en.isSquished) { oval('#7CB342', rx, ry + h - 8, w, 8); return; }
+  const dir = en.vx >= 0 ? 1 : -1; const sw = Math.sin(en.animTimer * 0.9);
+  line('#37474F', cx - 5, ry + 32, cx - 8 + sw * 5, ry + h, 5); line('#37474F', cx + 5, ry + 32, cx + 8 - sw * 5, ry + h, 5);
+  fillRR('#5D4037', cx - 11, ry + 14, 22, 22, 4);
+  line('#7CB342', cx + dir * 9, ry + 20, cx + dir * 24, ry + 22 + sw * 2, 4.5); line('#7CB342', cx + dir * 9, ry + 27, cx + dir * 24, ry + 28 - sw * 2, 4.5);
+  circ('#8BC34A', 11, cx, ry + 9);
+  circ('#FFFFFF', 3.2, cx - 4 + dir * 2, ry + 7); circ('#FFFFFF', 3.2, cx + 5 + dir * 2, ry + 7);
+  circ('#B71C1C', 1.4, cx - 4 + dir * 3, ry + 7); circ('#B71C1C', 1.4, cx + 5 + dir * 3, ry + 7);
+  line('#33691E', cx - 4, ry + 14, cx + 5, ry + 14, 1.6);
+}
+
+function drawFog(level, camX, viewW) {
+  const t = beat2();
+  for (const z of level.fogZones || []) {
+    if (z.x + z.w < camX - 60 || z.x > camX + viewW + 60) continue;
+    const x0 = z.x - camX; const x1 = x0 + z.w;
+    for (let i = 0; i < Math.ceil(z.w / 70); i++) {
+      const bx = x0 + 35 + i * 70 + Math.sin(t * 0.6 + i) * 18;
+      if (bx < -90 || bx > viewW + 90) continue;
+      // les bords s'estompent : brume plus légère aux extrémités de la zone
+      const edge = Math.min(1, Math.min(bx - x0, x1 - bx) / 120);
+      c.globalAlpha = 0.5 * Math.max(0.15, edge);
+      oval('#CFD8E3', bx - 80, GROUND_Y_REF - 150 + (i % 2) * 20, 160, 150 - (i % 3) * 14);
+    }
+    c.globalAlpha = 1;
+  }
+}
+
+function drawHazards(level, camX, viewW) {
+  const t = beat2();
+  for (const h of level.hazards || []) {
+    if (h.x + h.w < camX - 60 || h.x > camX + viewW + 60) continue;
+    const rx = h.x - camX; const warn = h.phase === 'warn'; const on = h.phase === 'on';
+    const blink = Math.sin(t * 30) > 0;
+    if (h.kind === 'ball') {
+      if (h.warn && blink && h.x < camX + viewW + 400) { // alerte sur le bord droit de l'écran
+        const ax = viewW - 26;
+        polyFill('#FF5252', [[ax - 14, GROUND_Y_REF - 8], [ax + 14, GROUND_Y_REF - 8], [ax, GROUND_Y_REF - 40]]);
+        text('!', ax, GROUND_Y_REF - 34, 18, '#FFFFFF', 'center');
+      }
+      continue;
+    }
+    if (h.kind === 'slip') {
+      oval('#FFB300', rx, GROUND_Y_REF - 5, h.w, 9);
+      c.globalAlpha = 0.5; oval('#FFFFFF', rx + 14, GROUND_Y_REF - 4, h.w * 0.35, 3); c.globalAlpha = 1;
+      continue;
+    }
+    if (h.kind === 'beam') {
+      const a = on ? 0.55 : warn ? (blink ? 0.3 : 0.1) : 0.07;
+      c.globalAlpha = a; polyFill('#B2FF59', [[rx + 20, 0], [rx + h.w - 20, 0], [rx + h.w, GROUND_Y_REF], [rx, GROUND_Y_REF]]); c.globalAlpha = 1;
+      oval(on ? '#E6FF9E' : '#7CB342', rx + 4, GROUND_Y_REF - 6, h.w - 8, 8);
+      continue;
+    }
+    if (h.kind === 'stone') {
+      circ(on ? '#FF5722' : warn && blink ? '#FF8A65' : '#6D4C41', 14, rx + h.w / 2 - 10, GROUND_Y_REF - 12);
+      circ(on ? '#FF5722' : warn && blink ? '#FF8A65' : '#795548', 12, rx + h.w / 2 + 12, GROUND_Y_REF - 10);
+      if (on) glow(rx + h.w / 2, GROUND_Y_REF - 14, 44, '#FF6D00', 0.45);
+      else if (warn) text('!', rx + h.w / 2, GROUND_Y_REF - 56, 20, blink ? '#FF5252' : '#FFFFFF', 'center');
+      continue;
+    }
+    if (h.kind === 'door') {
+      fillRR('#ECEFF1', rx, GROUND_Y_REF - 76, 10, 76, 2); strokeRR('#78909C', rx, GROUND_Y_REF - 76, 10, 76, 2, 2);
+      if (on) { c.globalAlpha = 0.9; fillRR('#E53935', rx - 6, GROUND_Y_REF - 76, 22, 76, 3); c.globalAlpha = 1; }
+      else if (warn && blink) fillRR('#FF8A80', rx - 3, GROUND_Y_REF - 76, 16, 76, 3);
+      continue;
+    }
+    const ly = GROUND_Y_REF - 34; // laser de sécurité
+    fillRR('#455A64', rx - 4, ly - 8, 10, 16, 3); fillRR('#455A64', rx + h.w - 6, ly - 8, 10, 16, 3);
+    if (on) { line('#FF1744', rx + 6, ly, rx + h.w - 2, ly, 4); glow(rx + h.w / 2, ly, 50, '#FF1744', 0.35); }
+    else if (warn && blink) line('#FF8A80', rx + 6, ly, rx + h.w - 2, ly, 2);
+  }
+}
+
+function drawAlienRay(r, camX) {
+  const x0 = r.ex - camX; const y0 = r.ey;
+  const x1 = x0 + Math.cos(r.ang) * 760; const y1 = y0 + Math.sin(r.ang) * 760;
+  if (!r.on) { // charge visible : trait fin qui clignote
+    c.globalAlpha = 0.35 + 0.35 * Math.sin(performance.now() / 45);
+    line('#FF4D6D', x0, y0, x1, y1, 2);
+    c.globalAlpha = 1;
+    glow(x0, y0, 30, '#FF1744', 0.6);
+    return;
+  }
+  const flick = 0.75 + 0.25 * Math.sin(performance.now() / 30);
+  c.globalAlpha = 0.5 * flick; line('#FF1744', x0, y0, x1, y1, 16); c.globalAlpha = 1;
+  line('#FF4D6D', x0, y0, x1, y1, 8); line('#FFFFFF', x0, y0, x1, y1, 3);
+}
+
+// ---------------------------------------------------------------- briques cassables propres à chaque monde
+function drawWorldBrick(id, rx, ry, w, h) {
+  const x = rx + 1; const y = ry + 1; const W = w - 2; const H = h - 2;
+  const crack = (col) => { line(col, rx + w * 0.55, ry + 3, rx + w * 0.42, ry + h * 0.45, 2); line(col, rx + w * 0.42, ry + h * 0.45, rx + w * 0.56, ry + h * 0.62, 2); line(col, rx + w * 0.56, ry + h * 0.62, rx + w * 0.46, ry + h - 3, 2); };
+  switch (id) {
+    case 'prairie': fillRR('#7A4B22', x, y, W, H, 6); fillRR('#5FBF4A', x, y, W, 12, 6); for (let i = 0; i < 5; i++) line('#8EDB6A', x + 5 + i * 7, y + 11, x + 6 + i * 7, y + 3, 2); strokeRR('#4A2C12', x, y, W, H, 6, 2); crack('#3B2210'); return true;
+    case 'nuit': fillRR('#5C6575', x, y, W, H, 6); strokeRR('#2C3340', x, y, W, H, 6, 2); circ('#C6FF4D', 2.2, x + 10, y + 12); circ('#C6FF4D', 2.2, x + 28, y + 26); glow(x + 10, y + 12, 9, '#C6FF4D', 0.5); crack('#2C3340'); return true;
+    case 'rue': fillRR('#9AA0A6', x, y, W, H, 3); strokeRR('#5F6368', x, y, W, H, 3, 2); circ('#5F6368', 4, x + 10, y + 12); circ('#5F6368', 4, x + 30, y + 12); circ('#5F6368', 4, x + 10, y + 28); circ('#5F6368', 4, x + 30, y + 28); crack('#444'); return true;
+    case 'maison': fillRR('#F48FB1', x, y, W, H, 12); strokeRR('#AD1457', x, y, W, H, 12, 2); circ('#AD1457', 2, x + W / 2, y + H / 2); line('#F8BBD0', x + 6, y + 8, x + W - 6, y + 8, 3); crack('#AD1457'); return true;
+    case 'plage': fillRR('#E8C77E', x, y, W, H, 4); strokeRR('#B58A3C', x, y, W, H, 4, 2); polyFill('#D4A94F', [[x + 6, y + H], [x + 6, y + 18], [x + 12, y + 18], [x + 12, y + 12], [x + 18, y + 12], [x + 18, y + 18], [x + 24, y + 18], [x + 24, y + 12], [x + 30, y + 12], [x + 30, y + 18], [x + 34, y + 18], [x + 34, y + H]]); crack('#8A6420'); return true;
+    case 'espace': fillRR('#78909C', x, y, W, H, 4); strokeRR('#37474F', x, y, W, H, 4, 2); for (const [a, b] of [[7, 7], [W - 7, 7], [7, H - 7], [W - 7, H - 7]]) circ('#CFD8DC', 2.4, x + a, y + b); line('#37474F', x + 4, y + H / 2, x + W - 4, y + H / 2, 1.5); crack('#263238'); return true;
+    case 'volcan': fillRR('#4E342E', x, y, W, H, 5); strokeRR('#1B0F0C', x, y, W, H, 5, 2); line('#FF6D00', x + W * 0.3, y + 4, x + W * 0.5, y + H * 0.5, 3); line('#FF6D00', x + W * 0.5, y + H * 0.5, x + W * 0.35, y + H - 4, 3); line('#FFD54F', x + W * 0.7, y + 6, x + W * 0.62, y + H * 0.4, 2); return true;
+    case 'reves': fillRR('#FFFFFF', x, y, W, H, 14); strokeRR('#A9C2E4', x, y, W, H, 14, 2); circ('#FFFFFF', 9, x + 10, y + 8); circ('#FFFFFF', 9, x + W - 10, y + 8); crack('#A9C2E4'); return true;
+    case 'cimetiere': fillRR('#78788C', x, y, W, H, 12); strokeRR('#3C3C50', x, y, W, H, 12, 2); line('#3C3C50', x + W / 2, y + 8, x + W / 2, y + 26, 3); line('#3C3C50', x + W / 2 - 7, y + 14, x + W / 2 + 7, y + 14, 3); crack('#3C3C50'); return true;
+    case 'vaches': fillRR('#E0B84A', x, y, W, H, 4); strokeRR('#8A6A1A', x, y, W, H, 4, 2); for (let i = 0; i < 5; i++) line('#B8922E', x + 4, y + 6 + i * 7, x + W - 4, y + 6 + i * 7, 1.5); line('#8A6A1A', x + 12, y, x + 12, y + H, 2); line('#8A6A1A', x + W - 12, y, x + W - 12, y + H, 2); crack('#6B4F10'); return true;
+    case 'parc': { fillRR('#42A5F5', x, y, W / 2, H / 2, 4); fillRR('#EF5350', x + W / 2, y, W / 2, H / 2, 4); fillRR('#FFEE58', x, y + H / 2, W / 2, H / 2, 4); fillRR('#66BB6A', x + W / 2, y + H / 2, W / 2, H / 2, 4); strokeRR('#37474F', x, y, W, H, 4, 2); crack('#37474F'); return true; }
+    case 'soins': fillRR('#F8BBD0', x, y, W, H, 8); strokeRR('#C2185B', x, y, W, H, 8, 2); circ('#FFFFFF', 3, x + 10, y + 10); circ('#FFFFFF', 2, x + 28, y + 20); circ('#FFFFFF', 2.5, x + 14, y + 29); line('#C2185B', x + 6, y + H / 2, x + W - 6, y + H / 2, 1.2); crack('#C2185B'); return true;
+    case 'hopital': fillRR('#F5F7FA', x, y, W, H, 3); strokeRR('#90A4AE', x, y, W, H, 3, 2); line('#CFD8DC', x + W / 2, y, x + W / 2, y + H, 1.5); line('#CFD8DC', x, y + H / 2, x + W, y + H / 2, 1.5); fillR('#E53935', x + W / 2 - 2, y + 9, 4, 10); fillR('#E53935', x + W / 2 - 5, y + 12, 10, 4); crack('#90A4AE'); return true;
+    case 'bureau': fillRR('#C69C6D', x, y, W, H, 3); strokeRR('#7A5A33', x, y, W, H, 3, 2); fillRR('#ECE0CB', x + 8, y + 8, W - 16, 12, 2); line('#7A5A33', x + W / 2 - 5, y + 14, x + W / 2 + 5, y + 14, 2); crack('#7A5A33'); return true;
+    case 'pdg': fillRR('#F2EFE9', x, y, W, H, 5); strokeRR('#B59A5A', x, y, W, H, 5, 2.5); line('#C8C3BA', x + 6, y + 8, x + 18, y + H - 8, 1.4); line('#C8C3BA', x + 22, y + 6, x + 30, y + H - 12, 1.2); strokeRR('#D4AF37', x + 4, y + 4, W - 8, H - 8, 3, 1.4); return true;
+    default: return false;
+  }
+}
+
+// ---------------------------------------------------------------- porte de fin (même silhouette partout, un look par monde)
+const DOOR_SKINS = {
+  prairie: { fr: '#8D5A2B', pn: '#C68642', ac: '#FFD54F', deco: 'bell' },
+  nuit: { fr: '#3E2723', pn: '#5D4037', ac: '#FFEB3B', deco: 'lanterns' },
+  rue: { fr: '#37474F', pn: '#263238', ac: '#43A047', deco: 'light' },
+  maison: { fr: '#6D4C41', pn: '#A1887F', ac: '#F06292', deco: 'mat' },
+  plage: { fr: '#FFFFFF', pn: '#EF5350', ac: '#FFFFFF', deco: 'stripes' },
+  espace: { fr: '#546E7A', pn: '#263238', ac: '#40C4FF', deco: 'sas' },
+  volcan: { fr: '#3E3A39', pn: '#1B1110', ac: '#FF6D00', deco: 'arch' },
+  reves: { fr: '#7E57C2', pn: '#B39DDB', ac: '#FFF59D', deco: 'moon' },
+  cimetiere: { fr: '#4A4A5C', pn: '#2B2B3A', ac: '#B0BEC5', deco: 'crypt' },
+  vaches: { fr: '#B71C1C', pn: '#E57373', ac: '#FFFFFF', deco: 'barn' },
+  parc: { fr: '#1E88E5', pn: '#FFEE58', ac: '#EF5350', deco: 'slide' },
+  soins: { fr: '#80CBC4', pn: '#E0F2F1', ac: '#F8BBD0', deco: 'spa' },
+  hopital: { fr: '#ECEFF1', pn: '#B0BEC5', ac: '#E53935', deco: 'cross' },
+  bureau: { fr: '#78909C', pn: '#B0BEC5', ac: '#FFC107', deco: 'lift' },
+  pdg: { fr: '#B8860B', pn: '#FFD54F', ac: '#FFFFFF', deco: 'gold' },
+};
+function drawEndDoor(flag, rx) {
+  const sk = DOOR_SKINS[curLevelId] || DOOR_SKINS.prairie;
+  const eng = curEngine; const ms = eng && eng.def && eng.def.mission;
+  const locked = !!(ms && eng.missionCount < ms.need);
+  const open = !!flag.isTriggered;
+  const by = flag.bottomY; const dx = rx - 15; const dw = 60; const dh = 104; const top = by - dh;
+  if (sk.deco === 'slide') { polyFill('#FF7043', [[dx - 6, top + 10], [dx + 14, top - 6], [dx + 66, by], [dx + 40, by]]); }
+  if (sk.deco === 'arch') { fillRR(sk.fr, dx - 8, top - 8, dw + 16, dh + 8, 26); }
+  else if (sk.deco === 'barn') polyFill(sk.fr, [[dx - 6, top + 14], [dx + dw / 2, top - 14], [dx + dw + 6, top + 14], [dx + dw + 6, by], [dx - 6, by]]);
+  else fillRR(sk.fr, dx - 6, top - 6, dw + 12, dh + 6, 6);
+  fillRR(open ? '#10151A' : sk.pn, dx + 2, top + 2, dw - 4, dh - 2, sk.deco === 'arch' ? 20 : 4);
+  if (!open) { line(sk.fr, dx + dw / 2, top + 4, dx + dw / 2, by, 2); fillRR(sk.ac, dx + dw / 2 - 9, by - 52, 5, 10, 2); fillRR(sk.ac, dx + dw / 2 + 4, by - 52, 5, 10, 2); }
+  else { polyFill(sk.pn, [[dx + 2, top + 2], [dx + 16, top + 8], [dx + 16, by - 4], [dx + 2, by]]); glow(dx + dw / 2, by - 40, 44, '#FFF59D', 0.35); }
+  switch (sk.deco) {
+    case 'bell': circ('#FFD54F', 7, dx + dw / 2, top - 12); line('#8D5A2B', dx + dw / 2, top - 6, dx + dw / 2, top - 1, 2); break;
+    case 'lanterns': for (const lx of [dx - 4, dx + dw + 4]) { line('#3E2723', lx, top - 6, lx, top + 8, 2); fillRR('#FFEB3B', lx - 5, top + 8, 10, 14, 3); glow(lx, top + 15, 22, '#FFEB3B', 0.5); } break;
+    case 'light': circ('#E53935', 6, dx + dw / 2, top + 14); circ('#FFB300', 6, dx + dw / 2, top + 30); circ('#43A047', 6, dx + dw / 2, top + 46); break;
+    case 'mat': fillRR('#C2185B', dx + 4, by - 6, dw - 8, 6, 2); break;
+    case 'stripes': for (let i = 0; i < 6; i++) if (i % 2 === 0) fillR('#FFFFFF', dx + 2 + i * 9, top + 2, 9, dh - 2); break;
+    case 'sas': circ('#40C4FF', 5, dx + dw / 2, top + 14); glow(dx + dw / 2, top + 14, 22, '#40C4FF', 0.5); break;
+    case 'moon': circ('#FFF59D', 9, dx + dw / 2, top + 16); circ(sk.pn, 7, dx + dw / 2 + 4, top + 14); break;
+    case 'crypt': line('#B0BEC5', dx + dw / 2, top - 22, dx + dw / 2, top - 6, 3); line('#B0BEC5', dx + dw / 2 - 6, top - 16, dx + dw / 2 + 6, top - 16, 3); break;
+    case 'barn': line('#FFFFFF', dx + 6, top + 24, dx + dw - 6, by - 6, 3); line('#FFFFFF', dx + dw - 6, top + 24, dx + 6, by - 6, 3); break;
+    case 'spa': circ('#F8BBD0', 7, dx + dw / 2, top + 18); circ('#FFFFFF', 3, dx + dw / 2, top + 18); break;
+    case 'cross': fillR('#E53935', dx + dw / 2 - 3, top + 8, 6, 18); fillR('#E53935', dx + dw / 2 - 9, top + 14, 18, 6); break;
+    case 'lift': fillRR('#263238', dx + dw / 2 - 12, top - 14, 24, 10, 3); circ('#FFC107', 3, dx + dw / 2, top - 9); break;
+    case 'gold': circ('#FFFFFF', 4, dx + dw / 2, top + 14); for (let i = -2; i <= 2; i++) line('#FFFFFF', dx + dw / 2 + i * 10, top - 6, dx + dw / 2 + i * 10, top - 14 - (2 - Math.abs(i)) * 3, 3); break;
+    default: break;
+  }
+  if (locked && !open) { fillRR('#FFC107', dx + dw / 2 - 9, top + 46, 18, 14, 3); strokeRR('#8A5A00', dx + dw / 2 - 9, top + 46, 18, 14, 3, 2); c.strokeStyle = '#8A5A00'; c.lineWidth = 3; c.beginPath(); c.arc(dx + dw / 2, top + 46, 6, Math.PI, 0); c.stroke(); }
 }

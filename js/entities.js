@@ -14,6 +14,7 @@ export const BlockType = Object.freeze({
   SHOE: 'SHOE',
   PET: 'PET',
   ROCK: 'ROCK',
+  CLOUD: 'CLOUD', // nuage-plateforme (peut s'effacer 1 s après qu'on a marché dessus)
 });
 
 export const FireTrapPhase = Object.freeze({
@@ -64,6 +65,7 @@ export class Block {
     this.type = o.type;
     this.coinsRemaining = o.coinsRemaining ?? 1;
     this.power = o.power ?? null; // pouvoir caché dans un bloc « ? » : 'grow' | 'star' | 'life' | 'boots'
+    this.fade = o.fade ?? false; // nuage qui s'efface
     this.bumpOffset = 0;
     this.bumpVelocity = 0;
   }
@@ -114,8 +116,23 @@ export class FireTrap {
     this.cycleTime = 0;
     this.cycleOffset = o.cycleOffset ?? 0;
     this.isAlwaysActive = o.isAlwaysActive ?? false;
+    this.column = o.column ?? false;
+    this.colPhase = FireTrapPhase.INACTIVE;
+    this.colT = 0;
+    this.wait = 2 + Math.random() * 4 + (o.id % 3) * 0.7;
+  }
+  advance(dt) {
+    this.cycleTime += dt;
+    if (!this.column) return;
+    this.colT += dt;
+    if (this.colPhase === FireTrapPhase.INACTIVE && this.colT >= this.wait) { this.colPhase = FireTrapPhase.WARNING; this.colT = 0; }
+    else if (this.colPhase === FireTrapPhase.WARNING && this.colT >= 1.0) { this.colPhase = FireTrapPhase.ERUPTING; this.colT = 0; }
+    else if (this.colPhase === FireTrapPhase.ERUPTING && this.colT >= 1.0) {
+      this.colPhase = FireTrapPhase.INACTIVE; this.colT = 0; this.wait = 2 + Math.random() * 4;
+    }
   }
   currentPhase() {
+    if (this.column) return this.colPhase;
     if (this.isAlwaysActive) return FireTrapPhase.ERUPTING;
     const t = (this.cycleTime + this.cycleOffset) % 4.3;
     if (t < 2.0) return FireTrapPhase.INACTIVE;
@@ -158,6 +175,8 @@ export class EnemyProjectile {
     this.vx = o.vx;
     this.vy = o.vy ?? 0;
     this.radius = o.radius ?? 9;
+    this.g = o.g ?? 0; // gravité propre (os lancés en cloche)
+    this.skin = o.skin ?? null;
     this.active = true;
   }
   bounds() {

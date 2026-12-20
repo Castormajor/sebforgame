@@ -289,15 +289,15 @@ export function generateWorld1_2() {
   const isSafeTile = (tx) => safeIslandSpans.some(([a, b]) => tx >= a && tx <= b);
 
   for (let tx = 0; tx < levelLengthTiles; tx++) {
-    blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE, type: isSafeTile(tx) ? BlockType.GROUND : BlockType.BRICK }));
+    blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND }));
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y + TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE * 3, type: BlockType.GROUND }));
   }
 
-  const lavaGaps = [[6, 13], [17, 23], [27, 34], [38, 45], [49, 57], [61, 69], [73, 81], [85, 91]];
-  for (const [startTile, endTile] of lavaGaps) {
+  // Huit colonnes de flamme d'une case : une petite flamme au ras du sol, puis (2 à 6 s plus tard, au hasard)
+  // un avertissement d'une seconde, et la colonne monte jusqu'en haut de l'écran pendant une seconde.
+  for (const col of [10, 21, 31, 42, 53, 65, 77, 88]) {
     fireTraps.push(new FireTrap({
-      id: trapId++, x: startTile * TILE_SIZE, y: GROUND_Y, width: (endTile - startTile + 1) * TILE_SIZE,
-      geyserHeight: 125, isAlwaysActive: true,
+      id: trapId++, x: col * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, geyserHeight: GROUND_Y + 20, column: true,
     }));
   }
 
@@ -310,30 +310,30 @@ export function generateWorld1_2() {
     blocks.push(new Block({ id: blockId++, x: tileX * TILE_SIZE, y: GROUND_Y - tileYFromGround * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1 }));
   };
 
-  addPlatform(8, 2, 2);
+  addPlatform(8, 3, 2);
   addPlatform(11, 3, 2);
 
   addPlatform(19, 3, 2);
-  addPlatform(22, 2, 1);
+  addPlatform(22, 3, 1);
 
-  addPlatform(29, 2, 2);
+  addPlatform(29, 3, 2);
   addMystery(31, 3);
-  addPlatform(33, 2, 2);
+  addPlatform(33, 3, 2);
 
   addPlatform(40, 3, 2);
-  addPlatform(43, 2, 2);
+  addPlatform(43, 3, 2);
 
-  addPlatform(51, 2, 2);
+  addPlatform(51, 3, 2);
   addMystery(53, 4);
   addPlatform(55, 3, 2);
 
   addPlatform(63, 3, 2);
-  addPlatform(66, 2, 2);
+  addPlatform(66, 3, 2);
 
-  addPlatform(75, 2, 2);
+  addPlatform(75, 3, 2);
   addPlatform(78, 3, 2);
 
-  addPlatform(87, 2, 2);
+  addPlatform(87, 3, 2);
   addPlatform(89, 3, 2);
 
   const pigPositions = [[9, 4], [12, 5], [20, 4.5], [30, 4], [41, 4.5], [52, 4], [64, 4.5], [76, 4], [88, 4.5]];
@@ -341,18 +341,10 @@ export function generateWorld1_2() {
     coins.push(new CoinItem({ id: coinId++, x: tx * TILE_SIZE + 6, y: GROUND_Y - ty * TILE_SIZE }));
   }
 
-  const flyerAlts = [[16, 90], [28, 140], [39, 100], [50, 160], [62, 110], [73, 140], [80, 95], [86, 130]];
-  for (const [tile, alt] of flyerAlts) {
+  // Plus d'oiseaux, de chauves-souris ni de canons : seulement des petites bêtes de lave qui marchent
+  for (const tile of [14, 26, 36, 47, 58, 70, 83]) {
     const id = enemyId++;
-    enemies.push(new Enemy({
-      id, x: tile * TILE_SIZE, y: GROUND_Y - alt, baseY: GROUND_Y - alt,
-      vx: enemyId % 2 === 0 ? -85 : 85, type: EnemyType.FLYER,
-    }));
-  }
-
-  for (const tile of [15, 36, 59, 83]) {
-    const id = enemyId++;
-    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: 0, type: EnemyType.SHOOTER, shootCooldown: 1.6 }));
+    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 40, vx: enemyId % 2 === 0 ? -60 : 60, type: EnemyType.GROUND_WALKER }));
   }
 
   const stairStart = 112;
@@ -804,11 +796,6 @@ export function generateWorldSpace() {
   addMystery(91, 3);
   for (let tx = 101; tx <= 110; tx += 3) { addBrick(tx, 3); addPig(tx * TILE_SIZE + 6, GROUND_Y - 4.6 * TILE_SIZE); }
   addMystery(120, 3); addBrick(121, 3); addMystery(122, 3);
-  // Cristaux flottants au milieu des plus grands vides (marchepieds)
-  for (const [a, b] of [[21, 25], [47, 51], [73, 77], [94, 98], [113, 117]]) {
-    const mid = Math.floor((a + b) / 2);
-    blocks.push(new Block({ id: blockId++, x: mid * TILE_SIZE, y: GROUND_Y - 3 * TILE_SIZE, width: TILE_SIZE * 2, height: TILE_SIZE, type: BlockType.GROUND })); // astéroïde flottant : indestructible
-  }
   // Cochons en arc au-dessus du vide
   for (const [a, b] of holes) {
     const mid = (a + b + 1) / 2;
@@ -875,6 +862,9 @@ function buildThemedLevel({ levelNumber, bossKind, bgFn, content }) {
   for (let h = 1; h <= 2; h++) blocks.push(new Block({ id: blockId++, x: 85 * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.CASTLE_WALL }));
   const arena = { left: 85 * T + 40, right: 97 * T - 20 };
   const boss = makeBoss(bossKind, arena);
+  if (bossKind === 'sandman') {
+    for (const [tx, ty] of [[88, 2], [89, 2], [93, 3], [94, 3]]) blocks.push(new Block({ id: blockId++, x: tx * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.CLOUD, fade: false, coinsRemaining: 0 }));
+  }
   for (let step = 1; step <= 6; step++) for (let h = 1; h <= step; h++) blocks.push(new Block({ id: blockId++, x: (101 + step - 1) * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.BRICK }));
   const flagPole = new FlagPole(110 * T, GROUND_Y - 8 * T, GROUND_Y);
   const castleX = 114 * T;
@@ -890,7 +880,7 @@ function buildThemedLevel({ levelNumber, bossKind, bgFn, content }) {
   };
 }
 
-/** Niveau 8 — Le Pays des rêves : on compte les moutons en sautant par-dessus leurs barrières. */
+/** Niveau 8 — Le Pays des rêves : on compte les moutons en leur sautant par-dessus ; cauchemars, nuages qui s'effacent. */
 export function generateWorldDream() {
   return buildThemedLevel({
     levelNumber: 'reves', bossKind: 'sandman',
@@ -900,25 +890,37 @@ export function generateWorldDream() {
     },
     content: (k) => {
       const T = TILE_SIZE;
+      let cid = 60000;
+      const cloud = (tx, ty, w = 1, fade = false) => {
+        for (let i = 0; i < w; i++) k.blocks.push(new Block({ id: cid++, x: (tx + i) * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.CLOUD, fade, coinsRemaining: 0 }));
+      };
       const fences = [10, 15, 19, 24, 28, 33, 37, 42, 46, 51, 55, 60, 64, 69, 73, 78, 82];
       for (const t of fences) k.rock(t);
-      const sheep = fences.map((t, i) => ({ id: i + 1, x: t * T + T / 2, counted: false, hop: 0 }));
+      // Moutons au sol : ils trottent, on les compte en leur sautant par-dessus (sans danger : ils poussent juste le héros)
+      const sheepHome = [12, 17, 21, 26, 30, 35, 39, 44, 48, 53, 57, 62, 66, 71, 75, 80];
+      const sheep = sheepHome.map((t, i) => ({ id: i + 1, x: (t + 0.5) * T, homeX: (t + 0.5) * T, range: 46, vx: (i % 2 ? 1 : -1) * (26 + (i % 3) * 9), counted: false, hop: 0, gold: false, air: 0, t: i }));
+      [[23, 50], [49, 56], [68, 62]].forEach(([t, v], i) => sheep.push({ id: 100 + i, x: (t + 0.5) * T, homeX: (t + 0.5) * T, range: 90, vx: v, counted: false, hop: 0, gold: true, air: 0, t: i }));
       k.mystery(12, 4, 'grow'); k.brick(13, 4); k.coinRow(12, 13, 6);
       k.brick(21, 4); k.mystery(22, 4, 'boots'); k.brick(23, 4); k.coinRow(21, 23, 5.7);
-      k.brick(30, 4); k.mystery(31, 4, 'star'); k.brick(32, 4); k.coinRow(30, 32, 5.7);
       k.brick(43, 4); k.mystery(44, 4, 'life'); k.brick(45, 4); k.coinRow(43, 45, 5.7);
-      k.brick(61, 4); k.mystery(62, 4, 'grow'); k.brick(63, 4); k.coinRow(61, 63, 5.7);
       k.mystery(75, 4); k.brick(76, 4); k.coinRow(75, 76, 5.7);
-      for (const [t, sk, sp] of [[12, 'clock', 88], [26, 'clock', 88], [40, 'clock', 88], [53, 'clock', 88], [67, 'clock', 88], [80, 'clock', 88]]) k.walker(t, sk, sp);
+      // Étage de nuages : un plancher permanent, puis un escalier de nuages qui s'effacent, puis un dernier plancher
+      cloud(29, 5, 6); k.mystery(31, 5, 'star'); k.coinRow(29, 34, 6.4);
+      cloud(48, 3, 2, true); cloud(51, 4, 2, true); cloud(54, 5, 2, true); cloud(57, 5, 2, true); k.coinRow(48, 58, 6.4);
+      cloud(64, 5, 6); k.mystery(66, 5, 'grow'); k.coinRow(64, 69, 6.4);
+      for (const [t, sk, sp] of [[14, 'clock', 88], [27, 'clock', 88], [40, 'clock', 88], [53, 'clock', 88], [70, 'clock', 88], [80, 'clock', 88]]) k.walker(t, sk, sp);
       for (const t of [31, 48, 62, 74]) k.hopper(t, 'slipper');
       for (const t of [20, 44, 70]) k.flyer(t, 'zzz', 125);
-      const springs = [17, 57, 67].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
-      return { springs, springSkin: 'pillow', rockSkin: 'fence', sheep };
+      // tremplins-oreillers pour monter à l'étage
+      const springs = [26, 45, 61].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
+      // zones où des cauchemars (ombres violettes) arrivent par l'arrière
+      const nightZones = [[17, 11], [38, 11], [58, 11], [72, 9]].map(([t, w], i) => ({ id: i + 1, x: t * T, w: w * T, timer: 0 }));
+      return { springs, springSkin: 'pillow', rockSkin: 'fence', sheep, nightZones };
     },
   });
 }
 
-/** Niveau 9 — Le Cimetière fêtard : on rallume des bougies de tombes ; fantômes timides, squelettes qui dansent. */
+/** Niveau 9 — Le Cimetière fêtard : on rallume des bougies de tombes ; zombies, squelettes lanceurs d'os, fantômes clignotants, brume. */
 export function generateWorldGrave() {
   return buildThemedLevel({
     levelNumber: 'cimetiere', bossKind: 'vampire',
@@ -934,9 +936,17 @@ export function generateWorldGrave() {
       k.brick(42, 3); k.mystery(43, 3, 'star'); k.brick(44, 3); k.coinRow(42, 44, 4.7);
       k.brick(60, 3); k.mystery(61, 3, 'life'); k.brick(62, 3); k.coinRow(60, 62, 4.7);
       k.mystery(77, 3, 'grow'); k.brick(78, 3); k.coinRow(77, 78, 4.7);
-      const candles = [{ id: 1, x: 22 * T + 20, y: GROUND_Y, lit: false }, { id: 2, x: 37 * T + 20, y: GROUND_Y - 2 * T, lit: false },
+      // bougies toutes au sol, dans un endroit dégagé (rien au-dessus, aucun bloc autour)
+      const candles = [{ id: 1, x: 22 * T + 20, y: GROUND_Y, lit: false }, { id: 2, x: 32 * T + 20, y: GROUND_Y, lit: false },
         { id: 3, x: 52 * T + 20, y: GROUND_Y, lit: false }, { id: 4, x: 71 * T + 20, y: GROUND_Y, lit: false }];
       for (const t of [14, 24, 33, 46, 55, 64, 73]) k.walker(t, 'skeleton', 66);
+      // un squelette sur deux lance des os en cloche
+      k.enemies.filter((e) => e.skin === 'skeleton' && [24, 46, 64, 73].includes(Math.round(e.x / T))).forEach((e) => { e.thrower = true; });
+      // zombies : une main sort de terre, puis le zombie surgit
+      for (const t of [16, 26, 36, 45, 55, 61, 69]) {
+        const z = new Enemy({ id: 8000 + t, x: t * T, y: GROUND_Y - 48, width: 40, height: 48, vx: 0, type: EnemyType.GROUND_WALKER, skin: 'zombie' });
+        z.hidden = true; k.enemies.push(z);
+      }
       for (const t of [20, 40, 59, 70]) k.hopper(t, 'pumpkin');
       for (const t of [28, 50, 68]) k.flyer(t, 'ghost', 105);
       const springs = [16, 62].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
@@ -944,7 +954,9 @@ export function generateWorldGrave() {
         id: i + 1, x: tile * T, y: GROUND_Y - 150 - (i % 2) * 14, vx: i % 2 ? 90 : -90, minX: tile * T - range, maxX: tile * T + range, dropTimer: 9999,
       }));
       birds.forEach((b) => { b.skin = 'bat'; });
-      return { springs, springSkin: 'coffin', rockSkin: 'tomb', candles, birds };
+      // brume épaisse à deux endroits (jamais sur une bougie ni sur le boss)
+      const fogZones = [[36, 11], [58, 10]].map(([t, w], i) => ({ id: i + 1, x: t * T, w: w * T }));
+      return { springs, springSkin: 'coffin', rockSkin: 'tomb', candles, birds, fogZones };
     },
   });
 }
@@ -968,13 +980,15 @@ export function generateWorldFarm() {
       const cows = [[14, 130], [27, 175], [38, 135], [50, 190], [63, 135], [75, 175]].map(([t, h], i) => ({ id: i + 1, x: t * T + 20, y: GROUND_Y - h, freed: false }));
       for (const t of [12, 25, 35, 47, 56, 66, 76]) k.walker(t, 'alien', 70);
       for (const t of [18, 40, 61, 72]) k.hopper(t, 'chicken');
+      for (const t of [16, 17, 42, 43, 64, 74]) k.walker(t, 'alien', 80);
       for (const t of [22, 46, 69]) k.flyer(t, 'ufo', 115);
       const springs = [24, 52, 74].map((t, i) => new Spring({ id: i + 1, x: t * T, y: GROUND_Y - 22 }));
       const birds = [[24, 300], [48, 320], [67, 300], [81, 200]].map(([tile, range], i) => new Bird({
         id: i + 1, x: tile * T, y: GROUND_Y - 150 - (i % 2) * 14, vx: i % 2 ? 90 : -90, minX: tile * T - range, maxX: tile * T + range, dropTimer: 2 + i * 0.7,
       }));
       birds.forEach((b) => { b.skin = 'crow'; });
-      return { springs, springSkin: 'hay', rockSkin: 'hay', cows, birds };
+      const hazards = [{ id: 1, kind: 'beam', x: 22 * T, w: 3 * T }, { id: 2, kind: 'beam', x: 48 * T, w: 3 * T }, { id: 3, kind: 'beam', x: 67 * T, w: 3 * T }];
+      return { springs, springSkin: 'hay', rockSkin: 'hay', cows, birds, hazards };
     },
   });
 }
@@ -999,7 +1013,10 @@ export function generateWorldSpa() {
       for (const t of [20, 36, 55, 72]) k.walker(t, 'claymask', 110);
       for (const t of [25, 50, 68]) k.walker(t, 'esthet', 125);
       for (const t of [18, 42, 60]) k.flyer(t, 'steamcloud', 120);
-      return { springs: [], rockSkin: 'cone' };
+      for (const t of [18, 19, 40, 52, 53, 66]) k.walker(t, 'bathrobe', 55);
+      const T = TILE_SIZE;
+      const hazards = [{ id: 1, kind: 'slip', x: 27 * T, w: 6 * T }, { id: 2, kind: 'slip', x: 55 * T, w: 6 * T }, { id: 3, kind: 'slip', x: 73 * T, w: 5 * T }, { id: 4, kind: 'stone', x: 37 * T, w: 2 * T }, { id: 5, kind: 'stone', x: 64 * T, w: 2 * T }];
+      return { springs: [], rockSkin: 'cone', hazards };
     },
   });
 }
@@ -1023,7 +1040,10 @@ export function generateWorldHospital() {
       for (const t of [16, 31, 45, 63, 78]) k.walker(t, 'nurse', 140);
       for (const t of [21, 37, 56, 70]) k.hopper(t, 'madoc');
       for (const t of [19, 43, 61]) k.flyer(t, 'microbe', 115);
-      return { springs: [], rockSkin: 'cone' };
+      for (const t of [19, 20, 41, 52, 53, 68]) k.walker(t, 'nurse', 150);
+      const T = TILE_SIZE;
+      const hazards = [{ id: 1, kind: 'door', x: 29 * T, w: 1 * T }, { id: 2, kind: 'door', x: 57 * T, w: 1 * T }, { id: 3, kind: 'door', x: 75 * T, w: 1 * T }, { id: 4, kind: 'ball', x: 40 * T, w: 10 * T, skin: 'stretcher' }, { id: 5, kind: 'ball', x: 66 * T, w: 10 * T, skin: 'stretcher' }];
+      return { springs: [], rockSkin: 'cone', hazards };
     },
   });
 }
@@ -1047,7 +1067,10 @@ export function generateWorldPlay() {
       for (const t of [17, 32, 46, 64, 79]) k.walker(t, 'kidrun', 120);
       for (const t of [22, 38, 57, 71]) k.hopper(t, 'ballmon');
       for (const t of [20, 44, 62]) k.flyer(t, 'balloon', 120);
-      return { springs: [], rockSkin: 'cone' };
+      for (const t of [20, 21, 43, 52, 53, 68]) k.walker(t, 'kidrun', 130);
+      const T = TILE_SIZE;
+      const hazards = [{ id: 1, kind: 'ball', x: 30 * T, w: 12 * T }, { id: 2, kind: 'ball', x: 55 * T, w: 12 * T }, { id: 3, kind: 'ball', x: 75 * T, w: 6 * T }];
+      return { springs: [], rockSkin: 'cone', hazards };
     },
   });
 }
@@ -1070,7 +1093,10 @@ export function generateWorldOffice() {
       for (const t of [17, 33, 47, 64, 79]) k.walker(t, 'suit', 85);
       for (const t of [22, 39, 58, 71]) k.hopper(t, 'intern');
       for (const t of [20, 45, 62]) k.flyer(t, 'camera', 105);
-      return { springs: [], rockSkin: 'cone' };
+      for (const t of [21, 22, 44, 53, 54, 70]) k.walker(t, 'suit', 95);
+      const T = TILE_SIZE;
+      const hazards = [{ id: 1, kind: 'laser', x: 24 * T, w: 2 * T }, { id: 2, kind: 'laser', x: 46 * T, w: 2 * T }, { id: 3, kind: 'laser', x: 66 * T, w: 2 * T }];
+      return { springs: [], rockSkin: 'cone', hazards };
     },
   });
 }
@@ -1090,7 +1116,10 @@ export function generateWorldCeo() {
       k.brick(68, 4); k.mystery(69, 4, 'boots'); k.brick(70, 4); k.coinRow(68, 70, 5.7);
       for (const t of [24, 42, 58, 74]) k.walker(t, 'suit', 85);
       for (const t of [28, 66]) k.hopper(t, 'intern');
-      return { springs: [], rockSkin: 'cone' };
+      for (const t of [20, 21, 34, 52, 53]) k.walker(t, 'suit', 95);
+      const T = TILE_SIZE;
+      const hazards = [{ id: 1, kind: 'laser', x: 26 * T, w: 2 * T }, { id: 2, kind: 'laser', x: 40 * T, w: 2 * T }, { id: 3, kind: 'laser', x: 56 * T, w: 2 * T }, { id: 4, kind: 'ball', x: 66 * T, w: 8 * T }];
+      return { springs: [], rockSkin: 'cone', hazards };
     },
   });
 }
@@ -1137,7 +1166,7 @@ export const LEVEL_DEFS = {
   },
   volcan: {
     id: 'volcan', icon: '♦️', name: 'Enfer volcanique', look: 'volcano', generate: generateWorld1_2, flagRule: null,
-    singleJump: false, crossFire: true, resetLives: true,
+    singleJump: false, crossFire: 'rare', resetLives: true,
     announce: '★ ENFER VOLCANIQUE ★',
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },

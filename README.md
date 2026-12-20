@@ -1,3 +1,14 @@
+## v2.19.0 — Gros chantier : volcan, rêves, cimetière, mondes 10 à 15
+
+- **Volcan** : plus de lave permanente. Huit colonnes de flamme d'une case : petite flamme au sol, alerte d'une seconde (flamme plus grosse, inoffensive), puis colonne jusqu'en haut de l'écran pendant une seconde. Sol normal, plus d'oiseaux, de chauves-souris ni de canons, très peu de météorites. Le niveau se termine avec 5 vies.
+- **Pays des rêves** : les moutons sont au sol et se comptent en sautant par-dessus (les toucher pousse sans faire mal) ; moutons dorés à 3 points ; cauchemars violets qui arrivent par derrière avec alerte ; nuages qui s'effacent 1 s après qu'on les a touchés ; parcours en hauteur avec pièces et « ? ». Le marchand de sable reste en l'air à mi-hauteur quand il dort, avec deux marches de nuage dans l'arène.
+- **Cimetière** : toutes les bougies au sol, rien au-dessus. Zombies qui sortent de terre (main d'alerte), squelettes lanceurs d'os en cloche, fantômes qui clignotent (invisibles ~1 s), brume épaisse à deux endroits. Dracula réapparaît au bord le plus éloigné, lance deux salves de cinq chauves-souris en éventail et n'a le tournis qu'après la deuxième, plus court.
+- **Mondes 10 à 15** : environ 35 % d'ennemis en plus, souvent par paires, et un danger par monde avec alerte : rayons tracteurs (vaches), flaques d'huile et pierres chaudes (soins), portes minutées et brancards (hôpital), balles géantes (parc), lasers de sécurité (bureau, PDG). Boss toujours en mouvement, deux attaques avant d'être vulnérables, fenêtres de vulnérabilité plus courtes ; le PDG fait apparaître des stagiaires.
+- **Porte de fin** : à la place du drapeau, une porte de même silhouette partout avec un look par monde. Cadenas fermé tant qu'une mission est incomplète.
+- **Briques et blocs** : une brique cassable propre à chaque monde (motte d'herbe, parpaing, coussin, château de sable, nuage, pierre tombale, botte de foin…). Les blocs « ? » sont jaune or avec un grand « ? » dans tous les mondes.
+- **Espace** : les plateaux d'astéroïdes flottants inutiles sont supprimés. **Cyclope** : laser à angle aléatoire avec charge visible ; si tu ne bouges pas, il te vise.
+- Écran de défaite : le titre est toujours « Perdu ! ». Volcan : briques trop basses remontées à 3 cases.
+
 ## v2.18.0 — Boss plus mobiles, mode test
 
 - **Requin-roi** : il nage en permanence d'un point à l'autre de l'arène (plus seulement vers toi) et jaillit là où il se trouve. Si tu restes planqué sur le mur ou en hauteur, il crache des boules de sable.
