@@ -1163,6 +1163,21 @@ function drawBlock(block, camX) {
 
   switch (block.type) {
     case BlockType.GROUND:
+      if (T.space) {
+        if (ry > GROUND_Y_DRAW + 1) break; // rangées profondes : invisibles (on ne tombe jamais)
+        if (ry < GROUND_Y_DRAW - 5) {
+          // astéroïde flottant
+          fillR('#2A2150', rx, ry, w, h); fillR(T.line2, rx, ry, w, 3); fillR('#15102E', rx, ry + h - 6, w, 6);
+          circ('#4A3C8A', 3, rx + 12, ry + 20); circ('#4A3C8A', 2, rx + 28, ry + 28);
+        } else {
+          // sol de lumière : fin liseré, léger halo, quelques étincelles
+          halo(T.line, 0.35, (col) => fillR(col, rx, ry, w, 4));
+          fillR(T.line, rx, ry, w, 2);
+          fillR('rgba(124,243,255,0.10)', rx, ry + 2, w, 12);
+          if (Math.floor(block.x / TILE_SIZE) % 3 === 0) circ('#FFFFFF', 1.4, rx + 14, ry + 9);
+        }
+        break;
+      }
       if (neon) {
         fillR(T.fill, rx, ry, w, h);
         halo(T.line, 0.3, (col) => fillR(col, rx, ry + 3, w, 5));
@@ -2278,7 +2293,7 @@ function drawNeonSign(x, groundY) {
   glow(x + 34, y + 13, 56, col, 0.45);
   fillRR('rgba(10,5,24,0.85)', x, y, 68, 26, 6);
   strokeRR(col, x, y, 68, 26, 6, 2.6);
-  text(label, x + 34, y + 19, col, 15, 'center');
+  text(label, x + 34, y + 5, col, 14, 'center');
   c.globalAlpha = 1;
   line('#59627A', x + 4, y, x + 4, y - 8, 2); line('#59627A', x + 64, y, x + 64, y - 8, 2);
 }
@@ -2817,7 +2832,7 @@ function drawBossKind(boss, camX, viewW) {
   if (boss.kind === 'cowship') drawCowBeam(boss, camX);
   else if (boss.beam) drawAlienBeam(boss, camX);
   if (boss.kind === 'shark' && boss.curH < 12 && boss.state !== 'DEFEATED' && boss.state !== 'INTRO') {
-    if (boss.state === 'SWIM') drawSharkKingFin(boss, camX);
+    if ((boss.state === 'SWIM' || boss.state === 'WARN')) drawSharkKingFin(boss, camX);
     return;
   }
   if (boss.isInvulnerable && Math.trunc((boss.invulnerabilityTimer * 1000) / 80) % 2 === 0) return;

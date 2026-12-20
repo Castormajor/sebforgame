@@ -1,3 +1,28 @@
+## v2.17.0 — Barre d'avancement
+
+- Un fin liseré jaune tout en haut de l'écran montre où tu es dans le monde (de gauche à droite). Il recule si tu reviens en arrière. Pas de chiffres, rien d'autre, il ne gêne pas la partie.
+
+## v2.16.0 — Espace lunaire, nouvelle icône
+
+- **Espace** : plus de trous. Le sol devient un fin chemin de lumière continu : on marche presque dans le vide, sans jamais tomber. Quelques astéroïdes flottants servent de plateformes.
+- Sensation lunaire : gravité plus faible, grands sauts flottants, déplacements 30 % plus lents avec un peu d'inertie.
+- Météorites : une seule de temps en temps (avant, un déluge de météorites et de tirs croisés). Les tourelles sont supprimées.
+- **Rue** : le texte des enseignes (PIZZA, BAR, DISCO…) est maintenant dans le cadre, et il y en a deux fois moins.
+- **Icône** : la bande des 6 héros sur fond pétrole (icône d'installation, icône adaptative Android, favicon).
+
+## v2.15.3 — Requin-roi plus nerveux
+
+- Le Requin-roi attaque vraiment : l'aileron te suit, le sable tremble une demi-seconde (le temps de t'écarter ou de sauter), puis il jaillit.
+- Les deux premières sorties, il claque des mâchoires et te poursuit un peu : dangereux, impossible à toucher.
+- À la 3e sortie, la gueule grande ouverte et les yeux étourdis, il se laisse toucher. Chaque coup réussi remet le compteur à zéro.
+- Plus il est blessé, plus l'aileron file vite.
+
+## v2.15.2 — Menus « nuit sobre »
+
+- Fond des menus : le violet laisse la place à un bleu-vert pétrole sombre (accueil, niveaux, boîtes de dialogue des menus, écran de partage, couleur de la barre du téléphone).
+- Niveaux : noms en blanc, missions et meilleur score en jaune doré, bien lisibles sur le nouveau fond.
+- Inchangé : tous les boutons de jeu, la zone des commandes, les pastilles du haut et les écrans de pause/fin de partie.
+
 ## v2.15.1 — Correctifs plage / espace / rue
 
 - **Plage** : les briques posées au-dessus des trous d'eau sont supprimées (impossible de les casser, et elles coinçaient le héros). Les coquillages ne traversent plus aucune brique.

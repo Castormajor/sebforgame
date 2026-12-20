@@ -38,6 +38,7 @@ const el = {
   stage: $('#stage'), cv: $('#cv'),
   hudLeft: $('#hud-left'), hudLevel: $('#hud-level'), hudHero: $('#hud-hero'), hudTrait: $('#hud-trait'),
   hudLives: $('#hud-lives'), hudHearts: [...document.querySelectorAll('#hud-hearts .heart')],
+  progFill: $('#progress-fill'), progBar: $('#progress'),
   hudScore: $('#hud-score'), hudPigs: $('#hud-pigs'), hudHidden: $('#hud-hidden'),
   over: $('#dlg-over'), win: $('#dlg-win'),
   toast: $('#toast'), toastMsg: $('#toast-msg'), toastAction: $('#toast-action'),
@@ -426,6 +427,18 @@ function traitStatus() {
 }
 
 function updateHud() {
+  // barre d'avancement : position du héros dans le monde
+  {
+    const lw = engine.level && engine.level.levelWidth;
+    if (lw) {
+      const r = Math.max(0, Math.min(1, (engine.player.x + engine.player.width / 2) / lw));
+      if (Math.abs(r - (hud.prog ?? -1)) > 0.002) {
+        hud.prog = r;
+        el.progFill.style.transform = `scaleX(${r.toFixed(3)})`;
+        el.progBar.setAttribute('aria-valuenow', String(Math.round(r * 100)));
+      }
+    }
+  }
   if (engine.currentLevel !== hud.level) {
     hud.level = engine.currentLevel;
     hud.pigs = -1;

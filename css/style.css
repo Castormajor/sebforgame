@@ -1,9 +1,9 @@
 /* SebForGameTourette — styles. Mobile first, safe-areas, paysage + portrait. */
 
 :root {
-  --bg0: #0f0a1c;
-  --bg1: #1e1035;
-  --bg2: #28114b;
+  --bg0: #07191f;
+  --bg1: #0f2a33;
+  --bg2: #153a45;
   --gold: #ffd700;
   --yellow: #ffeb3b;
   --cyan: #00e5ff;
@@ -83,12 +83,12 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 }
 .round-btn.kid { background: var(--panel); border-color: #8affb0; color: #8affb0; }
 .round-btn.challenge { background: var(--panel); border-color: #ff8a3d; color: #ff8a3d; }
-.round-btn.challenge.off { border-color: #6b5a8a; color: #6b5a8a; opacity: 0.8; filter: grayscale(1); }
+.round-btn.challenge.off { border-color: #6f939c; color: #6f939c; opacity: 0.8; filter: grayscale(1); }
 .round-btn.pause { background: var(--panel); border-color: #ffe14d; color: #ffe14d; }
-.round-btn.kid.off { border-color: #6b5a8a; color: #6b5a8a; opacity: 0.8; }
+.round-btn.kid.off { border-color: #6f939c; color: #6f939c; opacity: 0.8; }
 
 .badge.record {
-  background: #381a60; border: 1.5px solid var(--gold); border-radius: 8px;
+  background: #14404d; border: 1.5px solid var(--gold); border-radius: 8px;
   padding: 4px 12px; color: var(--gold); font-weight: 900; font-size: 13px; white-space: nowrap;
 }
 
@@ -115,7 +115,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .hero-card {
   display: flex; align-items: center; gap: 10px; text-align: left;
   min-height: 126px; padding: 8px 10px;
-  background: #1a1128; border: 2.5px solid var(--c1); border-radius: 16px;
+  background: #10303a; border: 2.5px solid var(--c1); border-radius: 16px;
   transition: transform 0.12s, box-shadow 0.12s;
 }
 .hero-card:hover { box-shadow: 0 0 18px -2px var(--c1); }
@@ -123,7 +123,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 
 .avatar {
   flex: none; width: 72px; height: 72px; display: grid; place-items: center;
-  background: #0d0618; border: 2px solid var(--c2); border-radius: 12px;
+  background: #08181d; border: 2px solid var(--c2); border-radius: 12px;
 }
 .avatar canvas { width: 58px; height: 58px; }
 
@@ -149,10 +149,10 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 .install-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #a15c00; }
 .ios-tip {
   position: relative; margin: 0; max-width: 520px; padding: 10px 36px 10px 14px; border-radius: 10px;
-  background: #2c154d; border: 1px solid var(--cyan); color: #e0f7fa; font: 600 12px/1.45 system-ui, sans-serif;
+  background: #14404d; border: 1px solid var(--cyan); color: #e0f7fa; font: 600 12px/1.45 system-ui, sans-serif;
 }
 .ios-tip button { position: absolute; top: 6px; right: 8px; color: var(--cyan); font-size: 14px; padding: 4px; }
-.keys-hint { margin: 0; color: #9b8cc0; font-size: 10px; text-align: center; }
+.keys-hint { margin: 0; color: #9fc1cb; font-size: 10px; text-align: center; }
 @media (pointer: coarse) { .keys-hint { display: none; } }
 
 /* ================================================================== JEU */
@@ -311,11 +311,13 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 }
 
 
+#menu .round-btn:not(.kid):not(.challenge), #levels .round-btn:not(.orange) { background: #123a46; }
+
 /* ================================================================== NIVEAUX / DÉFIS / PARTAGE */
 .hero-card .card-stats { color: var(--cyan); font: 800 10px/1.3 system-ui, sans-serif; }
 .defi-btn {
   min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 900; font-size: 13px;
-  border: 1.5px solid var(--cyan); color: var(--cyan); background: #1a1128;
+  border: 1.5px solid var(--cyan); color: var(--cyan); background: #10303a;
 }
 .defi-btn:active { transform: scale(0.97); }
 
@@ -335,26 +337,26 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 @media (min-width: 640px) { .level-grid { grid-template-columns: repeat(2, 1fr); } }
 .level-card {
   display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px;
-  background: #1a1128; border: 2.5px solid var(--hero, var(--cyan)); border-radius: 16px;
+  background: #10303a; border: 2.5px solid var(--hero, var(--cyan)); border-radius: 16px;
 }
 .level-card:not(:disabled):active { transform: scale(0.97); }
-.level-card:disabled { cursor: default; border-color: #3a2c55; opacity: 0.6; }
+.level-card:disabled { cursor: default; border-color: #2b5663; opacity: 0.6; }
 .lv-num {
   flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px;
   background: var(--hero, var(--cyan)); color: #000; font-weight: 900; font-size: 24px;
 }
-.level-card:disabled .lv-num { background: #3a2c55; color: #b9a8e0; }
+.level-card:disabled .lv-num { background: #214a56; color: #9fc1cb; }
 .lv-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .lv-name { font-weight: 900; font-size: 16px; }
-.lv-stars { font-size: 20px; letter-spacing: 2px; color: #4a3b6b; }
+.lv-stars { font-size: 20px; letter-spacing: 2px; color: #3d6470; }
 .lv-stars .on { color: var(--gold); }
-.lv-best, .lv-crit { font: 700 10.5px/1.35 system-ui, sans-serif; color: #b9a8e0; }
-.lv-crit { color: #8f7fb5; }
-.lv-tag { font: 900 10px/1 system-ui, sans-serif; padding: 4px 8px; border-radius: 6px; background: #3a2c55; color: #d1c4e9; white-space: nowrap; }
+.lv-best, .lv-crit { font: 700 10.5px/1.35 system-ui, sans-serif; color: #ffd966; }
+.lv-crit { color: #f2cf6b; }
+.lv-tag { font: 900 10px/1 system-ui, sans-serif; padding: 4px 8px; border-radius: 6px; background: #214a56; color: #ffe08a; white-space: nowrap; }
 .level-card .go { background: var(--hero, var(--cyan)); color: #000; }
 
 .overlay.neutral { background: rgba(10, 5, 24, 0.92); z-index: 40; }
-.neutral .dialog { background: #1a1128; border-color: var(--cyan); }
+.neutral .dialog { background: #10303a; border-color: var(--cyan); }
 .neutral .dlg-title { color: var(--cyan); font-size: clamp(22px, 6vmin, 32px); animation: none; }
 .neutral .dlg-sub { color: #d1c4e9; }
 .neutral .btn.primary { background: var(--cyan); color: #00262b; }
@@ -362,7 +364,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
 a.btn { text-decoration: none; }
 .defi-input {
   width: 100%; min-height: 52px; padding: 0 14px; border-radius: 12px; text-align: center; letter-spacing: 0.06em;
-  background: #0d0618; border: 2px solid #3a2c55; color: #fff; font: 900 16px var(--mono);
+  background: #08181d; border: 2px solid #2b5663; color: #fff; font: 900 16px var(--mono);
   -webkit-user-select: text; user-select: text; text-transform: uppercase;
 }
 .defi-input:focus { outline: none; border-color: var(--cyan); }
@@ -373,7 +375,7 @@ a.btn { text-decoration: none; }
 .dlg-note.err { color: #ff8a80; }
 .share { width: min(100%, 440px); }
 .share-img { width: 100%; max-height: 52vh; object-fit: contain; border-radius: 12px; margin-top: 10px; -webkit-user-select: auto; user-select: auto; -webkit-touch-callout: default; }
-.dlg-code { margin: 10px 0 0; font: 700 12px/1.4 system-ui, sans-serif; color: #b9a8e0; -webkit-user-select: text; user-select: text; }
+.dlg-code { margin: 10px 0 0; font: 700 12px/1.4 system-ui, sans-serif; color: #ffe08a; -webkit-user-select: text; user-select: text; }
 .dlg-code b { color: #fff; font-family: var(--mono); font-size: 14px; }
 .share .dlg-actions { gap: 8px 10px; }
 .share .btn { min-height: 46px; padding: 0 14px; font-size: 13px; }
@@ -393,3 +395,13 @@ a.btn { text-decoration: none; }
 @keyframes hidpop { 0% { transform: scale(2.2); } 100% { transform: scale(1); } }
 
 .app-version { margin: 6px 0 0; font-size: 12px; opacity: 0.75; text-align: center; letter-spacing: 0.5px; }
+
+/* ------------------------------------------------------------------ barre d'avancement (fil tout en haut) */
+#progress {
+  position: absolute; left: 0; right: 0; top: 0; height: 5px; z-index: 12; pointer-events: none;
+  background: rgba(7, 25, 31, 0.55);
+}
+#progress i {
+  display: block; height: 100%; width: 100%; transform-origin: left center; transform: scaleX(0);
+  background: var(--yellow); border-right: 2px solid #fff;
+}

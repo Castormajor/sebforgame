@@ -26,8 +26,8 @@ export function drawShareCard(d) {
 
   // fond nuit + halo aux couleurs du héros
   const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0f0a1c');
-  bg.addColorStop(1, '#28114b');
+  bg.addColorStop(0, '#07191f');
+  bg.addColorStop(1, '#153a45');
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
   const halo = c.createRadialGradient(W / 2, 470, 20, W / 2, 470, 520);

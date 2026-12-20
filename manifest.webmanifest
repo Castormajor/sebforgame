@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["fullscreen", "standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#0F0A1C",
-  "theme_color": "#0F0A1C",
+  "background_color": "#07191F",
+  "theme_color": "#07191F",
   "categories": ["games", "entertainment"],
   "prefer_related_applications": false,
   "icons": [

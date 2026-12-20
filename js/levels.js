@@ -594,7 +594,8 @@ export function generateWorldStreet() {
     bgElements.push(bg(baseX + 130, GROUND_Y, BgType.BUSH_SMALL));
     bgElements.push(bg(baseX + 350, GROUND_Y, BgType.BUSH_LARGE));
     bgElements.push(bg(baseX + 330, GROUND_Y, [BgType.BUILDING_B, BgType.BUILDING_C, BgType.BUILDING_A][i % 3]));
-    bgElements.push(bg(baseX + 30, GROUND_Y, BgType.NEON_SIGN), bg(baseX + 215, GROUND_Y, BgType.NEON_SIGN), bg(baseX + 340, GROUND_Y, BgType.NEON_SIGN));
+    bgElements.push(bg(baseX + 215, GROUND_Y, BgType.NEON_SIGN)); // moitié moins d'enseignes qu'avant
+    if (i % 2 === 0) bgElements.push(bg(baseX + 340, GROUND_Y, BgType.NEON_SIGN));
   }
 
   const flagPole = new FlagPole(132 * TILE_SIZE, GROUND_Y - 8 * TILE_SIZE, GROUND_Y);
@@ -777,13 +778,12 @@ export function generateWorldSpace() {
   const levelLengthTiles = 154;
   const levelWidth = levelLengthTiles * TILE_SIZE;
   const islands = [[0, 9], [14, 20], [26, 31], [37, 46], [52, 56], [62, 72], [78, 83], [89, 93], [99, 112], [118, 152]];
-  const isIsland = (tx) => islands.some(([a, b]) => tx >= a && tx <= b);
+  // Sol de lumière continu (dessiné très fin) : on marche presque dans le vide, sans jamais tomber
   for (let tx = 0; tx < levelLengthTiles; tx++) {
-    if (!isIsland(tx)) continue;
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND }));
     blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y + TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE * 3, type: BlockType.GROUND }));
   }
-  const holes = [];
+  const holes = []; // (anciens vides : gardés seulement pour placer les arcs de cristaux)
   for (let i = 0; i < islands.length - 1; i++) holes.push([islands[i][1] + 1, islands[i + 1][0] - 1]);
 
   const addMystery = (tx, h) => blocks.push(new Block({ id: blockId++, x: tx * TILE_SIZE, y: GROUND_Y - h * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1 }));
@@ -807,12 +807,12 @@ export function generateWorldSpace() {
   // Cristaux flottants au milieu des plus grands vides (marchepieds)
   for (const [a, b] of [[21, 25], [47, 51], [73, 77], [94, 98], [113, 117]]) {
     const mid = Math.floor((a + b) / 2);
-    blocks.push(new Block({ id: blockId++, x: mid * TILE_SIZE, y: GROUND_Y - 2 * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE, type: BlockType.GROUND })); // astéroïde flottant : indestructible
+    blocks.push(new Block({ id: blockId++, x: mid * TILE_SIZE, y: GROUND_Y - 3 * TILE_SIZE, width: TILE_SIZE * 2, height: TILE_SIZE, type: BlockType.GROUND })); // astéroïde flottant : indestructible
   }
   // Cochons en arc au-dessus du vide
   for (const [a, b] of holes) {
     const mid = (a + b + 1) / 2;
-    for (let k = -1; k <= 1; k++) addPig((mid + k * 1.3) * TILE_SIZE - 16, GROUND_Y - (k === 0 ? 4.2 : 3.4) * TILE_SIZE);
+    for (let k = -1; k <= 1; k++) addPig((mid + k * 1.3) * TILE_SIZE - 16, GROUND_Y - (k === 0 ? 4.8 : 4.2) * TILE_SIZE);
   }
 
   // Extraterrestres sur les îlots
@@ -824,11 +824,7 @@ export function generateWorldSpace() {
   for (const tile of [24, 49, 75, 96, 115]) {
     enemies.push(new Enemy({ id: enemyId++, x: tile * TILE_SIZE, y: GROUND_Y - 135, baseY: GROUND_Y - 135, vx: -60, type: EnemyType.FLYER }));
   }
-  // Tourelles laser
-  for (const tile of [29, 54, 82, 91]) {
-    const id = enemyId++;
-    enemies.push(new Enemy({ id, x: tile * TILE_SIZE, y: GROUND_Y - 42, vx: 0, type: EnemyType.SHOOTER, shootCooldown: 1.5 + (enemyId % 3) * 0.5 }));
-  }
+  // (plus de tourelles : elles n'avaient rien à faire dans l'espace)
 
   // Décor : planètes, planètes à anneaux, astéroïdes
   for (let i = 0; i < 15; i++) {
@@ -844,7 +840,7 @@ export function generateWorldSpace() {
   return {
     levelWidth, groundY: GROUND_Y, blocks, pipes: [], coins, enemies, fireTraps: [], boss, flagPole,
     backgroundElements: bgElements, castleX: -9999, levelNumber: 'espace', arena,
-    holes: holes.map(([a, b]) => [a * TILE_SIZE, (b + 1) * TILE_SIZE]), holeKind: 'space',
+    holes: [],
   };
 }
 
@@ -1135,8 +1131,8 @@ export const LEVEL_DEFS = {
   },
   espace: {
     id: 'espace', icon: '💎', name: "L'Espace", look: 'space', generate: generateWorldSpace, flagRule: null,
-    singleJump: false, crossFire: 'light', resetLives: true, gravityScale: 0.5, jumpScale: 0.8,
-    announce: '★ L\'ESPACE : GRAVITÉ RÉDUITE ★',
+    singleJump: false, crossFire: 'rare', resetLives: true, gravityScale: 0.4, jumpScale: 0.75, speedScale: 0.7, floaty: true,
+    announce: '★ L\'ESPACE : TU FLOTTES, SANS RISQUE DE TOMBER ★',
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
   volcan: {

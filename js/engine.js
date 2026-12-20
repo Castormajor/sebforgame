@@ -323,7 +323,7 @@ export class GameEngine {
     if (this.def.crossFire && this.status === GameStatus.PLAYING && !p.isDead
       && !(this.level.arena && p.x > this.level.arena.left - 250)) {
       this.level2HazardTimer += safeDt;
-      if (this.level2HazardTimer >= (this.def.crossFire === 'light' ? 1.7 : 0.85)) {
+      if (this.level2HazardTimer >= (this.def.crossFire === 'rare' ? 4.5 : this.def.crossFire === 'light' ? 1.7 : 0.85)) {
         this.level2HazardTimer = 0;
         this.spawnLevel2CrossProjectiles();
       }
@@ -417,7 +417,7 @@ export class GameEngine {
     }
 
     // Vitesse : Max +60 %, Matt -20 %
-    const heroMoveSpeed = (hero === 'MAX' ? 260 * 1.6 : hero === 'MATT' ? 260 * 0.8 : 260) * (this.skateTimer > 0 ? 1.55 : 1);
+    const heroMoveSpeed = (hero === 'MAX' ? 260 * 1.6 : hero === 'MATT' ? 260 * 0.8 : 260) * (this.skateTimer > 0 ? 1.55 : 1) * (this.def.speedScale ?? 1);
 
     const pcxMud = p.x + p.width / 2;
     const inMud = p.isGrounded && (this.level.mud || []).some((m) => pcxMud > m.x && pcxMud < m.x + m.width);
@@ -434,13 +434,14 @@ export class GameEngine {
     }
 
     if (targetVx !== 0) {
-      p.vx = targetVx;
+      // monde lunaire : la vitesse monte et retombe doucement (on flotte)
+      p.vx = this.def.floaty ? p.vx + (targetVx - p.vx) * Math.min(1, safeDt * 7) : targetVx;
       p.walkCycle += safeDt * 12;
     } else {
       // Max : inertie de patinoire. Friction par frame à 60 Hz, ramenée au temps réel
       // pour que le ressenti soit identique sur écrans 60/90/120/144 Hz.
       const onWet = p.isGrounded && (this.level.wet || []).some((wz) => pcxMud > wz.from * TILE_SIZE && pcxMud < (wz.to + 1) * TILE_SIZE);
-      const friction = hero === 'MAX' ? 0.965 : onWet ? 0.955 : 0.65;
+      const friction = hero === 'MAX' ? 0.965 : onWet ? 0.955 : this.def.floaty ? 0.9 : 0.65;
       p.vx *= Math.pow(friction, safeDt * 60);
       if (Math.abs(p.vx) < 4) p.vx = 0;
     }
@@ -1646,7 +1647,7 @@ export class GameEngine {
       case 'cat':
         boss.vy = -600; boss.vx = boss.x + boss.width / 2 < (this.level.arena.left + this.level.arena.right) / 2 ? 220 : -220;
         boss.afterLand = 'HAIR'; set('LEAP'); break;
-      case 'shark': set('SINK'); break;
+      case 'shark': boss.atk = 0; set('SINK'); break;
       case 'alien': case 'vampire': case 'gamemaster': set('VANISH'); break;
       case 'sandman': case 'cowship': set('ASCEND'); break;
       case 'masseuse': case 'surgeon': case 'clown': case 'pdg': set('WALK'); break;
@@ -1800,9 +1801,18 @@ export class GameEngine {
           case 'INTRO': setH(0); boss.fx = mid; if (t >= 1.0) go('SWIM'); break;
           case 'SWIM': {
             setH(0);
-            boss.fx = clamp(boss.fx + (Math.sign(pcx - boss.fx) || 1) * 280 * dt, AL + 30, AR - 30);
+            // plus il est blessé, plus l'aileron file vite
+            const spd = 250 + (boss.maxHealth - boss.health) * 45;
+            boss.fx = clamp(boss.fx + (Math.sign(pcx - boss.fx) || 1) * spd * dt, AL + 30, AR - 30);
             if (Math.random() < 0.6) this.particles.push(new Particle(boss.fx + (Math.random() * 30 - 15), GROUND_Y - 2, Math.random() * 60 - 30, -70 - Math.random() * 40, '#E8CF8A', 0.35, 4));
-            if (Math.abs(pcx - boss.fx) < 55 || t > 2.2) {
+            if (Math.abs(pcx - boss.fx) < 55 || t > 2.2) go('WARN');
+            break;
+          }
+          case 'WARN': {
+            // le sable tremble : une demi-seconde pour s'écarter ou sauter
+            setH(0);
+            if (Math.random() < 0.9) this.particles.push(new Particle(boss.fx + (Math.random() * 60 - 30), GROUND_Y - 2, Math.random() * 80 - 40, -110 - Math.random() * 50, '#E8CF8A', 0.4, 5));
+            if (t >= 0.5) {
               this.audio.playSplash();
               for (let i = 0; i < 14; i++) this.particles.push(new Particle(boss.fx + (Math.random() * 50 - 25), GROUND_Y - 4, Math.random() * 280 - 140, -160 - Math.random() * 220, '#E8CF8A', 0.6, 6));
               go('BURST');
@@ -1814,8 +1824,18 @@ export class GameEngine {
             if (t >= 0.25) go('UP');
             break;
           case 'UP':
-            setH(full); boss.x = boss.fx - w / 2; boss.vulnerable = true; face();
-            if (t > 2.4) go('SINK');
+            setH(full); face();
+            if ((boss.atk || 0) < 2) {
+              // attaque : il claque des mâchoires, dangereux, pas touchable
+              boss.vulnerable = false;
+              boss.fx = clamp(boss.fx + (Math.sign(pcx - boss.fx) || 1) * 110 * dt, AL + 30, AR - 30);
+              boss.x = boss.fx - w / 2;
+              if (t > 1.2) { boss.atk = (boss.atk || 0) + 1; go('SINK'); }
+            } else {
+              // 3e sortie : la gueule grande ouverte, il se laisse toucher
+              boss.vulnerable = true; boss.x = boss.fx - w / 2; this.bossStars(boss);
+              if (t > 2.4) { boss.atk = 0; go('SINK'); }
+            }
             break;
           case 'SINK':
             setH(Math.max(0, full * (1 - t / 0.35)));
@@ -2707,6 +2727,7 @@ export class GameEngine {
     this.projectiles.push(new EnemyProjectile({
       id: this.projectileIdCounter++, x: meteorX, y: 15, vx: this.grnd() * 140 - 70, vy: 280, radius: 11,
     }));
+    if (this.def.crossFire === 'rare') return; // espace : une seule météorite de temps en temps, pas de tir croisé
 
     // Tir croisé de droite à gauche
     const rightX = Math.min(camX + vw + 70, this.level.levelWidth);
