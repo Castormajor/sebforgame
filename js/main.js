@@ -7,7 +7,7 @@ import { APP_VERSION, APP_DATE } from './version.js';
 import { TRACKS, WORLD_LABELS } from './music.js';
 import { SpeechHelper } from './speech.js';
 import {
-  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, isDevMode, setDevMode, levelStars, heroSummary, towerStars,
+  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, objectiveRatio, isDevMode, setDevMode, getOrCreateReward, rewardCode, levelStars, heroSummary, towerStars,
   saveProgress, isLevelUnlocked, encodeDefi, decodeDefi, formatTime,
 } from './progress.js';
 import { drawShareCard, canvasToBlob, nativeShare, copyText } from './share.js';
@@ -132,6 +132,12 @@ function setPaused(on) {
   if (!running || (on && engine && engine.status !== GameStatus.PLAYING)) return;
   paused = on;
   $('#dlg-pause').hidden = !on;
+  if (on && engine) {
+    const po = $('#pause-obj');
+    const show = !engine.kid && engine.levelTotalPigs > 0;
+    po.hidden = !show;
+    if (show) po.textContent = `Objets : ${engine.objPercent()} % (objectif ${engine.objGoalPercent()} %) · ${engine.lvlStats.objects}/${engine.levelTotalPigs}${engine.objReached() ? ' ✅' : ''}`;
+  }
   $('#btn-pause').textContent = on ? '▶' : '⏸';
   releaseAllInputs();
   lastTs = 0;
@@ -203,9 +209,16 @@ function openStars() {
     if (lv.n <= 14 && st.some((x) => !x)) { a.classList.add('sg-miss'); }
   }
   $('#stars-sub').textContent = `${ts.count}/${ts.need} étoiles des 14 premiers mondes. Elles sont à toi, quel que soit le personnage.`;
+  $('#stars-verify').hidden = !isDevMode();
   $('#dlg-stars').hidden = false;
 }
 $('#stars-open').addEventListener('click', openStars);
+$('#stars-verify').addEventListener('click', () => {
+  const name = window.prompt('Prénom du joueur ?'); if (!name) return;
+  const date = window.prompt('Date du bon (JJ/MM/AAAA) ?'); if (!date) return;
+  const code = (window.prompt('Code du bon ?') || '').trim().toUpperCase(); if (!code) return;
+  window.alert(rewardCode(name, date.trim()) === code ? '✅ Bon valide' : '❌ Bon invalide');
+});
 $('#stars-close').addEventListener('click', () => { $('#dlg-stars').hidden = true; });
 
 // ------------------------------------------------------------------ niveaux (choix après le héros)
@@ -431,7 +444,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => { if (running) e.preventDefault(); });
 
 // ------------------------------------------------------------------ HUD
-const hud = { level: '', lives: -1, hearts: -1, score: -1, pigs: -1, trait: '', cls: '' };
+const hud = { obj: '', level: '', lives: -1, hearts: -1, score: -1, pigs: -1, trait: '', cls: '' };
 
 function traitStatus() {
   const p = engine.player;
@@ -461,7 +474,7 @@ function updateHud() {
   }
   if (engine.currentLevel !== hud.level) {
     hud.level = engine.currentLevel;
-    hud.pigs = -1;
+    hud.pigs = -1; hud.obj = '';
     el.hudLevel.textContent = `NIV. ${engine.levelNumber}`;
     el.hudLevel.classList.toggle('l2', engine.def.look === 'volcano');
   }
@@ -484,6 +497,19 @@ function updateHud() {
   if (coinKey !== hud.pigs) {
     hud.pigs = coinKey;
     el.hudPigs.textContent = `${(ms && ms.icon) || engine.def.icon || '🪙'} x ${pad(shownCoins, 2)}${gate ? `/${gate}` : ''}`;
+  }
+  {
+    const ob = $('#hud-obj');
+    const shown = !!engine.objGoalHit && !engine.kid;
+    const key = shown ? `${engine.currentLevel}:${engine.lvlStats.objects}` : '';
+    if (key !== hud.obj) {
+      const wasShown = !!hud.obj; hud.obj = key;
+      ob.hidden = !shown;
+      if (shown) {
+        ob.textContent = `✅ Objets ${engine.objPercent()} % · ${engine.lvlStats.objects}/${engine.levelTotalPigs}`;
+        if (!wasShown) { ob.classList.remove('pop'); void ob.offsetWidth; ob.classList.add('pop'); }
+      }
+    }
   }
   const hd = engine.def.hidden;
   const hidKey = hd ? `${engine.currentLevel}${engine.hiddenFound ? '+' : '-'}` : '';
@@ -540,6 +566,14 @@ function frame(now) {
   else if (engine.status === GameStatus.VICTORY && engine.level.flagPole.flagLowered && !winShown) showVictory();
 }
 
+/** « 62 % (objectif 55 %) · 34/54 objets » */
+function objText(st) {
+  const ratio = objectiveRatio(st.level);
+  const need = Math.max(1, Math.ceil(ratio * st.totalPigs));
+  const pct = Math.min(100, Math.floor(100 * st.pigs / st.totalPigs));
+  return `${pct} % (objectif ${Math.floor(100 * need / st.totalPigs)} %) · ${st.pigs}/${st.totalPigs} objets`;
+}
+
 function onLevelDone(stats) {
   const r = recordLevel(hero.id, stats);
   if (stats.level === 'pdg') { const tp = loadProgress(); tp.tower ||= { cp: 0 }; tp.tower.cp = 0; saveProgress(tp); }
@@ -548,7 +582,7 @@ function onLevelDone(stats) {
   // niveau 1 fini : la partie enchaîne sur le 2, on annonce juste le résultat
   if (stats.level !== LEVELS[LEVELS.length - 1].id) {
     const n = r.stars.filter(Boolean).length;
-    toast(`Niveau ${levelInfo(stats.level).n} terminé : ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${r.newStars ? ` (+${r.newStars})` : ''}`, { duration: 4000 });
+    toast(`Niveau ${levelInfo(stats.level).n} terminé : ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${r.newStars ? ` (+${r.newStars})` : ''}${kidMode || !stats.totalPigs ? '' : ` · objets ${objText(stats)}`}`, { duration: 5500 });
   }
 }
 
@@ -598,8 +632,13 @@ function showVictory() {
     if (res.r.newStars) bits.push(`+${res.r.newStars} étoile${res.r.newStars > 1 ? 's' : ''} gagnée${res.r.newStars > 1 ? 's' : ''}`);
     if (res.r.record && res.r.prevBest) bits.push('nouveau record sur ce niveau !');
     bits.push(`Temps : ${formatTime(res.stats.time)}`);
+    if (!engine.kid && res.stats.totalPigs > 0) bits.push(`Objets : ${objText(res.stats)}`);
     const missing = starLabels(engine.currentLevel).filter((_, i) => !res.r.stars[i]);
     if (missing.length) bits.push(`Étoile à viser : ${missing[0].toLowerCase()}`);
+  }
+  if (engine.currentLevel === 'pdg' && !engine.kid) {
+    const rw = getOrCreateReward(() => window.prompt('Bravo ! Ton prénom pour le bon de 15 € ?', '') || '');
+    bits.push(rw.fresh ? `\n💶 Tu as battu le Concepteur : 15 € à récupérer auprès du vrai Concepteur !\n${rw.name} · ${rw.date} · code ${rw.code}` : `\n💶 Le bon de 15 € a déjà été gagné (une seule fois) : ${rw.name} · ${rw.date} · code ${rw.code}`);
   }
   const d = defiNote(engine.score);
   setNote($('#win-note'), [d, bits.join(' · ')].filter(Boolean).join('\n'));
@@ -688,14 +727,14 @@ function startGame(h, opts = {}) {
   let towerCp = 0;
   if ((opts.level || 'prairie') === 'pdg') {
     const cp = loadProgress().tower?.cp || 0;
-    if (cp > 0) towerCp = window.confirm(`Reprendre au point de passage (salle ${cp + 3}) ?\nOK = reprendre · Annuler = repartir du début`) ? cp : 0;
+    if (cp > 0) towerCp = window.confirm(`Reprendre à l'étage ${cp} avec 5 vies ?\nOK = reprendre · Annuler = repartir du rez-de-chaussée`) ? cp : 0;
   }
   speech.prime();
   hero = h;
   run = { level: opts.level || 'prairie', seed: opts.seed ?? null, defi: opts.defi || null, from: opts.from || 'menu' };
   results = {};
   engine = new GameEngine(h, audio, () => speech.speakDeathPhrase(), {
-    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; if (n > (p.tower.cp || 0)) { p.tower.cp = n; saveProgress(p); } }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need,
+    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; p.tower.cp = n; saveProgress(p); }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need,
   });
   overShown = false;
   winShown = false;
@@ -978,9 +1017,9 @@ function openShieldDialog() {
   openStars();
   const ts = towerStars(loadProgress());
   const miss = Math.max(0, ts.need - ts.count);
-  $('#stars-sub').textContent = `🛡️ Le Concepteur est protégé par un bouclier de ${ts.need} étoiles. Il t'en manque ${miss}. Les mondes incomplets sont en rouge.`;
+  $('#stars-sub').textContent = `🛡️ Le Concepteur est protégé par un bouclier de ${ts.need} étoiles. Il t'en manque ${miss}, alors il t'a jeté par la fenêtre. Tout est remis à zéro dans la Tour, mais tes étoiles et tes records sont gardés. Les mondes incomplets sont en rouge.`;
   $('#stars-menu').hidden = false; shieldPaused = true; paused = true; releaseAllInputs();
 }
 let shieldPaused = false;
 $('#stars-menu').addEventListener('click', () => { $('#stars-menu').hidden = true; $('#dlg-stars').hidden = true; shieldPaused = false; paused = false; lastTs = 0; goMenu(); });
-$('#stars-close').addEventListener('click', () => { $('#stars-menu').hidden = true; if (shieldPaused) { shieldPaused = false; paused = false; lastTs = 0; } });
+$('#stars-close').addEventListener('click', () => { $('#stars-menu').hidden = true; if (shieldPaused) { shieldPaused = false; paused = false; lastTs = 0; if (engine?.towerRefused) { $('#dlg-stars').hidden = true; goMenu(); } } });

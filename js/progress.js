@@ -19,8 +19,11 @@ export const levelInfo = (id) => LEVELS.find((l) => l.id === id) || null;
 
 export function starLabels(n) {
   const l = levelInfo(n);
-  return ['Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
+  return [l && l.id === 'pdg' ? 'Battre le Concepteur : 15 € à gagner' : 'Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
 }
+
+/** Part des objets à ramasser pour l'étoile « objets » dans ce monde. */
+export function objectiveRatio(levelId) { return (LEVEL_DEFS[levelId] && LEVEL_DEFS[levelId].pigRatio) || PIG_RATIO; }
 
 /** @returns {boolean[]} trois étoiles : finir, objets, défi propre au niveau */
 export function computeStars(stats) {
@@ -132,6 +135,23 @@ export function towerStars(p) {
 /** Un niveau s'ouvre quand le précédent a été fini par n'importe quel héros. */
 // ------------------------------------------------------------------ mode test (pour essayer les mondes)
 const DEV_KEY = 'sebgame.dev.v1';
+/** Bon de 15 € (victoire sur le Concepteur) : code court calculé à partir du prénom et de la date. */
+export function rewardCode(name, date) {
+  const str = `${String(name).trim().toUpperCase()}|${date}|BON15-CONCEPTEUR`;
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h.toString(36).toUpperCase().padStart(6, '0').slice(-6);
+}
+/** Récupère le bon déjà gagné, ou en crée un (prénom demandé une seule fois). */
+export function getOrCreateReward(askName) {
+  const p = loadProgress(); p.tower ||= { cp: 0 };
+  if (p.tower.reward) return { ...p.tower.reward, fresh: false };
+  const name = (askName() || '').trim() || 'JOUEUR';
+  const d = new Date(); const date = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  p.tower.reward = { name, date, code: rewardCode(name, date) };
+  saveProgress(p);
+  return { ...p.tower.reward, fresh: true };
+}
 export function isDevMode() { try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } }
 export function setDevMode(on) { try { if (on) localStorage.setItem(DEV_KEY, '1'); else localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } }
 

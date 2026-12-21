@@ -51,7 +51,7 @@ export class GameEngine {
     this.timeLeft = this.timeLimit;
     this.timeUp = false;
     this.doorTimer = 0; this.doorNear = false; this.doorReady = false;
-    this.objAnnounced = false; this.objDelay = 0; this.bossArrow = 0; this.vortex = null; this.vortexNear = false; this.teleportFx = 0;
+    this.objGoalHit = false; this.objGoalDelay = 0; this.objAnnounced = false; this.objDelay = 0; this.bossArrow = 0; this.vortexArrow = 0; this.vortexSeen = false; this.vortex = null; this.vortexNear = false; this.teleportFx = 0;
     this.levelTime = 0;
     this.levelStartLives = 5;
     this.levelStartCoins = 0;
@@ -164,7 +164,9 @@ export class GameEngine {
       this.level.blocks.filter((b) => b.power).sort((a, b) => a.x - b.x).forEach((b, i) => { if (i % 3 !== 0) b.power = null; });
     }
     this.player.reset(80, GROUND_Y - 60);
+    this.doorTimer = 0; this.player.doorAlpha = 1; // jamais de héros resté transparent
     this.roomIdx = -1; this.roomGrav = 1; this.ticGravT = 0; this.shieldHits = 0; this.shieldMsgTimer = 0;
+    this.towerOverDone = false; this.floorIdx = 0; this.elev = null; this.refusal = null; this.winFall = null; this.elevNear = -1; this.elevReady = false; this.towerRefused = false;
     if (this.def.tower) this.setupTower();
     this.cameraX = Math.max(0, this.player.x - 120);
     this.floatingTexts.length = 0;
@@ -194,12 +196,31 @@ export class GameEngine {
     }
     this.levelTime = 0;
     this.keypadOpen = false; this.keypadOk = false; this.keypadErr = 0; this.alarmTimer = 0;
-    this.lvlStats = { flame: 0, slip: 0, stomps: 0, bossHits: 0, codeErr: 0 };
+    this.lvlStats = { flame: 0, slip: 0, stomps: 0, bossHits: 0, codeErr: 0, deaths: 0, objects: 0 };
+    this.objGoalHit = false; this.objGoalDelay = 0;
+    // objectifs, flèche, vortex et voile blanc repartent de zéro à chaque monde (le moteur est réutilisé d'un monde à l'autre)
+    this.objAnnounced = false; this.objDelay = 0; this.bossArrow = 0; this.vortexArrow = 0; this.vortexSeen = false;
+    this.vortex = null; this.vortexNear = false; this.teleportFx = 0;
     this.timeLeft = this.timeLimit; this.timeUp = false;
     this.levelStartCoins = this.coinCount;
+    // les « vrais objets » : pièces + blocs mystère qui donnent une pièce (ni briques, ni écrasements, ni blocs à pouvoir)
     this.levelTotalPigs = this.level.coins.length
-      + this.level.blocks.filter((b) => b.type === BlockType.MYSTERY_ACTIVE).length;
+      + this.level.blocks.filter((b) => b.type === BlockType.MYSTERY_ACTIVE && !b.power).length;
     this.audio.startBgm();
+  }
+
+  // ---- étoile « objets » : seuil, pourcentage et badge de réussite (pas de condition en mode enfant)
+  objRatio() { return this.def.pigRatio || 0.7; }
+  objNeed() { return Math.max(1, Math.ceil(this.objRatio() * this.levelTotalPigs)); }
+  objPercent() { return this.levelTotalPigs > 0 ? Math.min(100, Math.floor(100 * this.lvlStats.objects / this.levelTotalPigs)) : 0; }
+  /** Pourcentage affiché pour l'objectif : jamais au-dessus du pourcentage réellement atteint quand l'étoile est gagnée. */
+  objGoalPercent() { return this.levelTotalPigs > 0 ? Math.min(100, Math.floor(100 * this.objNeed() / this.levelTotalPigs)) : 0; }
+  objReached() { return this.lvlStats.objects >= this.objNeed(); }
+  noteObject() {
+    this.lvlStats.objects++;
+    if (!this.kid && !this.objGoalHit && this.objReached()) {
+      this.objGoalHit = true; this.objGoalDelay = 0.55; // le jingle arrive juste après le son de la pièce
+    }
   }
 
   timerActive() { return !this.kid && !this.def.noTimer && !!this.timeLimit; }
@@ -298,6 +319,8 @@ export class GameEngine {
     const p = this.player;
     const hero = this.heroId;
     if (this.status === GameStatus.PLAYING && !p.isDead) this.levelTime += safeDt;
+    if (this.teleportFx > 0) this.teleportFx = Math.max(0, this.teleportFx - safeDt); // le flash du vortex : décompté ici, jamais bloqué par un return plus loin
+    if (this.def.tower && (this.elev || this.refusal || this.winFall)) { this.updateTowerScene(safeDt); return; }
     // Chrono : 4 minutes par monde. Ne repart pas à zéro à la mort, le boss est inclus, la pause le suspend (update n'est pas appelé).
     if (this.timerActive() && this.status === GameStatus.PLAYING && !p.isDead && !p.isWarping) {
       this.timeLeft -= safeDt;
@@ -552,12 +575,14 @@ export class GameEngine {
     this.updateLasers(safeDt);
     this.checkHiddenFound();
     this.updateObjectives(safeDt);
+    if (this.objGoalDelay > 0) { this.objGoalDelay -= safeDt; if (this.objGoalDelay <= 0) this.audio.playVictory?.(); }
     this.updateDoorEntry(safeDt);
     this.checkFlagPoleCollision();
 
     // Caméra
     const targetCamX = clamp(p.x - this.viewW * 0.41, 0, Math.max(0, this.level.levelWidth - this.viewW));
     this.cameraX += (targetCamX - this.cameraX) * (1 - Math.pow(0.001, safeDt));
+    if (this.def.tower) this.clampTowerCamera();
   }
 
   // ---------------------------------------------------------------- pouvoirs des blocs « ? »
@@ -960,7 +985,7 @@ export class GameEngine {
                 sh.hit = true;
                 sh.timer = Math.max(sh.timer, 0.8);
                 this.score += 200;
-                this.audio.playStomp();
+                this.audio.playStomp(); this.lvlStats.stomps++;
                 this.floatingTexts.push(new FloatingText(sh.fx - 20, body.top - 10, 'REQUIN ÉCRASÉ ! +200', '#4FC3F7'));
               } else if (p.invincibilityTimer <= 0) {
                 sh.hit = true;
@@ -1076,7 +1101,7 @@ export class GameEngine {
             this.particles.push(new Particle(block.x + block.width / 2, block.y - 10, 0, -300, '#FFFFFF', 0.4, 12));
           } else {
             this.score += 100;
-            this.coinCount++;
+            this.coinCount++; this.noteObject();
             this.audio.playCoin();
             this.floatingTexts.push(new FloatingText(block.x + 8, block.y - 20, `+100 ${this.def.icon || '🪙'}`, '#FFD54F'));
             this.particles.push(new Particle(block.x + block.width / 2, block.y - 10, 0, -400, '#FFD54F', 0.5, 14));
@@ -1135,7 +1160,7 @@ export class GameEngine {
           enemy.isSquished = true;
           enemy.squishTimer = 0.5;
           this.score += 200;
-          this.audio.playStomp();
+          this.audio.playStomp(); this.lvlStats.stomps++;
           this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, '+200 ÉCRASÉ !', '#FFB300'));
           break;
         }
@@ -1150,7 +1175,7 @@ export class GameEngine {
       if (coin.collected || !overlaps(pBounds, coin.bounds())) continue;
       coin.collected = true;
       this.score += 100;
-      this.coinCount++;
+      this.coinCount++; this.noteObject();
       this.audio.playCoin();
 
       if (this.heroId === 'CHACHA') {
@@ -1370,7 +1395,7 @@ export class GameEngine {
           enemy.isSquished = true;
           enemy.squishTimer = 0.4;
           this.score += 200;
-          this.coinCount++;
+          this.coinCount++; this.lvlStats.stomps++;
           this.audio.playStomp();
           this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, this.starTimer > 0 ? 'ÉTOILE ! ⭐ +200' : 'PULVÉRISÉ ! 💢', this.starTimer > 0 ? '#FFD600' : '#FF1744'));
           for (let i = 0; i < 8; i++) {
@@ -1397,7 +1422,7 @@ export class GameEngine {
           p.vy = -750;
           this.jumpQuota = null;
           this.score += 200;
-          this.coinCount++;
+          this.coinCount++; this.lvlStats.stomps++;
           this.audio.playStomp();
         } else if (enemy.skin === 'golem' && enemy.stunTimer > 0) {
           // golem étourdi : inoffensif, le deuxième saut l'écroule
@@ -1458,7 +1483,7 @@ export class GameEngine {
     for (let i = L.embers.length - 1; i >= 0; i--) {
       const em = L.embers[i]; em.t -= dt;
       if (em.t <= 0) { L.embers.splice(i, 1); continue; }
-      if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), { left: em.x - 9, right: em.x + 9, top: em.y - 16, bottom: em.y })) this.takeHeartDamage();
+      if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), { left: em.x - 9, right: em.x + 9, top: em.y - 16, bottom: em.y })) { this.lvlStats.flame++; this.takeHeartDamage(); }
     }
   }
 
@@ -1494,6 +1519,7 @@ export class GameEngine {
           continue;
         }
         if (p.invincibilityTimer <= 0 && !p.isDead) {
+          if (proj.skin === 'fireball') this.lvlStats.flame++; // boule de feu = flamme touchée
           this.takeHeartDamage();
           break;
         }
@@ -1745,13 +1771,6 @@ export class GameEngine {
 
   bossHit(boss) {
     const p = this.player;
-    if (this.shieldActive()) { // bouclier d'étoiles : le coup rebondit
-      p.vy = -700; boss.isInvulnerable = true; boss.invulnerabilityTimer = 0.6;
-      this.audio.playBump(); this.shieldHits++;
-      this.floatingTexts.push(new FloatingText(boss.x + 10, boss.y - 20, '🛡️ BOUCLIER D\'ÉTOILES !', '#FFD54F'));
-      if (this.shieldHits === 1 || this.shieldHits % 4 === 0) this.onShield?.();
-      return;
-    }
     boss.health--;
     boss.isInvulnerable = true;
     boss.invulnerabilityTimer = 1.0;
@@ -2346,17 +2365,17 @@ export class GameEngine {
       }
       // ---- PDG géant (méga boss, 3 phases selon ses points de vie)
       case 'pdg': {
-        if (boss.tower && boss.health <= 6) { // Le Concepteur (Seb géant) : tics annoncés, puis il est vidé et vulnérable
+        if (boss.concepteur) { // Le Concepteur (Seb géant) : tics annoncés, puis il est vidé et vulnérable
           boss.phaseNo = 4;
           switch (boss.state) {
             case 'INTRO': case 'WALK': {
               face(); const dirw = pcx < cx() ? -1 : 1;
-              boss.x = clamp(boss.x + dirw * 70 * dt, AL, AR - w); boss.alpha = 1;
+              boss.x = clamp(boss.x + dirw * 115 * dt, AL, AR - w); boss.alpha = 1;
               if (boss.state === 'INTRO') { if (t >= 1.8) go('WALK'); break; }
-              if (t > (boss.done > 0 ? 0.5 : 1.1)) {
-                const tics = ['TP', 'GRAV', 'BURST'].filter((x) => x !== boss.lastTic);
+              if (t > (boss.done > 0 ? 0.3 : 0.7)) {
+                const tics = ['TP', 'CHARGE', 'BURST', 'THROW', 'CHARGE', 'GRAV'].filter((x) => x !== boss.lastTic);
                 boss.tic = tics[Math.floor(Math.random() * tics.length)]; boss.lastTic = boss.tic;
-                boss.ticWord = { TP: 'TÉLÉPORTATION !', GRAV: 'GRAVITÉ ×2 !', BURST: 'RAFALE !' }[boss.tic];
+                boss.ticWord = { TP: 'TÉLÉPORTATION !', GRAV: 'GRAVITÉ ×2 !', BURST: 'RAFALE !', THROW: 'ORDINATEURS !', CHARGE: 'IL FONCE !' }[boss.tic];
                 go('TICWARN');
               }
               break;
@@ -2379,12 +2398,34 @@ export class GameEngine {
               if (t > 1.1) { boss.ticWord = null; if (this.moreAttacks(boss)) go('WALK'); else { boss.afterTell = 'REST'; go('TELL'); } }
               break;
             }
+            case 'TIC_CHARGE': { // il roule sur sa chaise droit sur le joueur, plus vite que n'importe quel autre boss
+              if (!boss.fl) { boss.fl = 1; boss.dashDir = pcx < cx() ? -1 : 1; boss.isFacingLeft = boss.dashDir < 0; }
+              boss.x += boss.dashDir * 600 * dt;
+              const wall = boss.x <= AL || boss.x + w >= AR;
+              boss.x = clamp(boss.x, AL, AR - w);
+              if (wall || t > 1.8) {
+                this.audio.playBump(); this.spawnStunnedStars(cx(), boss.y - 12); boss.ticWord = null;
+                if (this.moreAttacks(boss)) go('WALK'); else { boss.afterTell = 'REST'; go('TELL'); }
+              }
+              break;
+            }
+            case 'TIC_THROW': { // il balance ordinateurs, tablettes et crayons
+              face(); const dirv = boss.isFacingLeft ? -1 : 1;
+              for (const [k, at] of [[1, 0.35], [2, 0.75], [3, 1.15], [4, 1.55]]) {
+                if (t > at && boss.fl < k) {
+                  boss.fl = k; this.audio.playBump();
+                  this.bossShot(cx() + dirv * 60, boss.y + 50, dirv * (210 + k * 25), -260 + (k % 2) * 110, ['laptop', 'tablet', 'pen', 'laptop'][k - 1], { radius: 11 });
+                }
+              }
+              if (t > 2.1) { boss.ticWord = null; if (this.moreAttacks(boss)) go('WALK'); else { boss.afterTell = 'REST'; go('TELL'); } }
+              break;
+            }
             case 'REST': boss.vulnerable = true; this.bossStars(boss); boss.ticWord = null; if (t > 2.0) go('WALK'); break;
             default: break;
           }
           break;
         }
-        const ph = boss.health > 6 ? 1 : boss.health > 3 ? 2 : 3;
+        const ph = boss.ia ? (boss.health > 2 ? 2 : 3) : (boss.health > 6 ? 1 : boss.health > 3 ? 2 : 3);
         boss.phaseNo = ph;
         switch (boss.state) {
           case 'INTRO': face(); if (t >= 1.8) go('WALK'); break;
@@ -2676,6 +2717,7 @@ export class GameEngine {
   triggerLifeLoss(fellInPit) {
     const p = this.player;
     this.noteHit();
+    this.lvlStats.deaths++; // vraie mort comptée (une vie gagnée en route n'efface plus une mort)
     this.lives--;
     this.big = false; this.starTimer = 0; this.bootTimer = 0; this.slowTimer = 0; this.skateTimer = 0; this.laser = null;
     p.isDead = true;
@@ -2693,12 +2735,23 @@ export class GameEngine {
     const p = this.player;
     if (this.lives > 0) {
       this.hearts = 5;
-      p.reset(p.lastSafeX, p.lastSafeY);
+      if (this.def.tower) { const fl = this.level.floors[this.floorIdx]; p.reset((fl.from + 2) * TILE_SIZE, GROUND_Y - 60); } // retour à l'arrivée de l'ascenseur de l'étage
+      else p.reset(p.lastSafeX, p.lastSafeY);
       p.invincibilityTimer = 2.0;
       p.lifeLostPopupTimer = 1.8;
+    } else if (this.def.tower && this.floorIdx === 4 && !this.kid && !this.winFall) {
+      this.startWindowThrow('death'); // dernière vie perdue face au Concepteur : par la fenêtre
     } else {
+      this.towerGameOver();
       this.status = GameStatus.GAME_OVER;
     }
+  }
+
+  /** Partie perdue dans la Tour : reprise 2 étages plus bas (au même étage en mode enfant). */
+  towerGameOver() {
+    if (!this.def.tower || this.towerOverDone) return;
+    this.towerOverDone = true;
+    this.onCheckpoint?.(this.kid ? this.floorIdx : Math.max(0, this.floorIdx - 2));
   }
 
 
@@ -2979,41 +3032,130 @@ export class GameEngine {
   setupTower() {
     const L = this.level; const T = TILE_SIZE;
     if (L.boss) L.boss.tower = true;
-    const cp = this.towerCp || 0; // 0 = départ, 1 = début salle 4, 2 = début salle 5
-    L.keys.forEach((k, i) => { k.got = cp > 0 && i < 2 + cp; });
-    if (cp > 0) { const x = (L.rooms[2 + cp].from + 1) * T; this.player.reset(x, GROUND_Y - 60); }
+    const cp = Math.max(0, Math.min(3, this.towerCp || 0)); // étage de reprise (0 à 2 en pratique)
+    L.keys.forEach((k) => { k.got = k.floor < cp; });
+    this.floorIdx = cp;
+    if (cp > 0) this.player.reset((L.floors[cp].from + 2) * T, GROUND_Y - 60);
+    this.levelAnnouncementMessage = `ÉTAGE ${cp} · ${L.floors[cp].name}`; this.levelAnnouncementTimer = 2.6;
+  }
+
+  keysGot() { return this.level.keys.filter((k) => k.got).length; }
+
+  /** Pourquoi l'ascenseur de l'étage f reste fermé (null = prêt). */
+  elevatorRejection(f) {
+    const L = this.level;
+    if (!L.keys.find((k) => k.floor === f)?.got) return `Ascenseur verrouillé : trouve la clé USB de l'étage (${this.keysGot()}/4)`;
+    if (f === 3 && L.boss.state !== BossPigState.DEFEATED) return "L'IA bloque l'ascenseur : bats-la d'abord !";
+    return null;
   }
 
   updateTower(dt) {
     if (!this.def.tower || this.player.isDead) return;
     const L = this.level; const p = this.player; const T = TILE_SIZE;
     const pcx = p.x + p.width / 2;
-    let idx = -1; L.rooms.forEach((r, i) => { if (pcx >= r.from * T && pcx < r.to * T) idx = i; });
-    if (idx !== this.roomIdx && idx >= 0) {
-      this.roomIdx = idx;
-      this.levelAnnouncementMessage = `SALLE ${idx + 1}/5 · ${L.rooms[idx].name}`; this.levelAnnouncementTimer = 2.6;
-      if (idx >= 3) this.onCheckpoint?.(idx - 2); // point de passage au début des salles 4 et 5
-    }
     if (this.ticGravT > 0) this.ticGravT -= dt;
-    this.roomGrav = (this.roomIdx === 1 ? 0.55 : 1) * (this.ticGravT > 0 ? 1.7 : 1); // salle 2 : gravité faible ; tic « gravité ×2 » du Concepteur
-    // clés USB
+    this.roomGrav = this.ticGravT > 0 ? 1.7 : 1; // tic « gravité ×2 » du Concepteur
+    // clés USB (une par étage de 0 à 3)
     for (const k of L.keys) {
-      if (k.got) continue;
+      if (k.got || k.floor !== this.floorIdx) continue;
       if (overlaps(p.bounds(), { left: k.x - 22, right: k.x + 22, top: k.y - 22, bottom: k.y + 22 })) {
         k.got = true; this.score += 300; this.audio.playCoin();
-        this.floatingTexts.push(new FloatingText(k.x - 40, k.y - 30, `🔑 CLÉ USB ${L.keys.filter((q) => q.got).length}/5`, '#80D8FF'));
+        this.floatingTexts.push(new FloatingText(k.x - 40, k.y - 30, `🔑 CLÉ USB ${this.keysGot()}/4`, '#80D8FF'));
       }
     }
-    // porte de l'arène : fermée tant qu'il manque une clé
-    const got = L.keys.filter((k) => k.got).length;
-    if (got < L.keys.length && L.arena) {
-      const gx = L.arena.left - 2 * T;
-      if (p.x + p.width > gx) {
-        p.x = gx - p.width; p.vx = 0;
-        if (this.flagRejectionTimer <= 0) { this.flagRejectionMessage = `Porte verrouillée : il manque des clés USB (${got}/5)`; this.flagRejectionTimer = 2.5; this.audio.playBump(); }
+    // ventilateurs : le souffle pousse quand il est en marche (avertissement 0,8 s avant)
+    for (const w of L.winds || []) {
+      const ph = (this.levelTime + w.t) % w.period;
+      w.active = ph < w.on; w.warn = !w.active && ph > w.period - 0.8;
+      if (w.active && pcx > w.x && pcx < w.x + w.w && this.status === GameStatus.PLAYING) p.x += w.dir * w.power * dt;
+    }
+    // ascenseur de l'étage
+    this.elevNear = -1;
+    const el = L.elevators[this.floorIdx];
+    if (el && this.status === GameStatus.PLAYING) {
+      const near = overlaps(p.bounds(), { left: el.x - 6, right: el.x + el.w + 6, top: GROUND_Y - 110, bottom: GROUND_Y });
+      if (near) {
+        this.elevNear = this.floorIdx;
+        const rej = this.elevatorRejection(this.floorIdx);
+        this.elevReady = !rej;
+        if (this.inputDown) {
+          if (rej) { if (this.flagRejectionTimer <= 0) { this.audio.playBump(); this.flagRejectionMessage = rej; this.flagRejectionTimer = 3.0; } }
+          else this.startElevator(this.floorIdx);
+        }
       }
     }
-    if (this.shieldMsgTimer > 0) this.shieldMsgTimer -= dt;
+  }
+
+  startElevator(f) {
+    const p = this.player;
+    this.inputDown = false; p.vx = 0;
+    this.elev = { t: 0, from: f, to: f + 1, refused: f === 3 && this.shieldActive(), moved: false, snd: false };
+  }
+
+  clampTowerCamera() {
+    const L = this.level; const T = TILE_SIZE; const fl = L.floors[this.floorIdx];
+    if (!fl) return;
+    const mn = fl.from * T; const mx = Math.max(mn, fl.to * T - this.viewW);
+    this.cameraX = clamp(this.cameraX, mn, mx);
+  }
+
+  arriveFloor(f, refused) {
+    const L = this.level; const p = this.player; const T = TILE_SIZE; const fl = L.floors[f];
+    this.floorIdx = f;
+    p.reset((fl.from + 2) * T, GROUND_Y - 60);
+    p.invincibilityTimer = 1.0;
+    this.cameraX = fl.from * T;
+    this.levelAnnouncementMessage = `ÉTAGE ${f} · ${fl.name}`; this.levelAnnouncementTimer = 2.8;
+    if (f === 4) {
+      L.boss = L.bossC; L.arena = L.arenaC; L.boss.tower = true;
+      if (refused) { // pas assez d'étoiles : le Concepteur arrive en riant
+        const b = L.boss; b.state = 'WALK'; b.stateTimer = 0; b.x = p.x + 560; b.isFacingLeft = true;
+        this.refusal = { t: 0, phase: 'walk' };
+        this.audio.playLaugh?.();
+      }
+    }
+  }
+
+  /** Le héros est jeté par la fenêtre (refus du bouclier ou dernière vie perdue). */
+  startWindowThrow(kind) {
+    this.refusal = null;
+    this.winFall = { kind, t: 0, phase: 'fly', done: false };
+    this.player.isDead = false; this.player.vx = 0; this.player.vy = 0;
+    this.audio.stopBgm?.();
+  }
+
+  updateTowerScene(dt) {
+    const L = this.level; const p = this.player; const T = TILE_SIZE;
+    if (this.elev) {
+      const e = this.elev; e.t += dt;
+      if (!e.snd) { e.snd = true; this.audio.playElevator?.(); }
+      if (!e.moved && e.t >= 4.4) { e.moved = true; this.arriveFloor(e.to, e.refused); }
+      if (e.t >= 5.0) this.elev = null;
+      return;
+    }
+    if (this.refusal) {
+      const r = this.refusal; const b = L.boss; r.t += dt;
+      b.stateTimer += dt; b.isFacingLeft = true;
+      if (r.phase === 'walk') {
+        b.x -= 230 * dt;
+        if (b.x - (p.x + p.width) < 110) { r.phase = 'wind'; r.t = 0; }
+      } else if (r.phase === 'wind' && r.t > 0.6) {
+        this.startWindowThrow('refusal');
+      }
+      return;
+    }
+    if (this.winFall) {
+      const f = this.winFall; f.t += dt;
+      if (f.phase === 'fly') { // le héros traverse la pièce vers la fenêtre
+        const wx = this.level.floors[4].from * T + 70;
+        p.x += (wx - p.x) * Math.min(1, dt * 7); p.y -= 140 * dt; p.facingRight = false;
+        if (f.t > 0.45) { f.phase = 'fall'; f.t = 0; p.doorAlpha = 0; this.audio.playGlass?.(); }
+      } else if (f.phase === 'fall' && f.t > 2.4 && !f.done) {
+        f.done = true;
+        if (f.kind === 'refusal') { this.towerRefused = true; this.onCheckpoint?.(0); this.onShield?.(); }
+        else { this.towerGameOver(); this.status = GameStatus.GAME_OVER; this.audio.playGameOver?.(); }
+      }
+    }
   }
 
   // ---------------------------------------------------------------- bureau : clavier du code final
@@ -3151,9 +3293,9 @@ export class GameEngine {
     this.onLevelComplete?.({
       level: levelId,
       score: this.score,
-      pigs: this.coinCount - this.levelStartCoins,
+      pigs: this.lvlStats.objects,
       totalPigs: this.levelTotalPigs,
-      livesLost: Math.max(0, this.levelStartLives - this.lives),
+      livesLost: this.lvlStats.deaths,
       time: this.levelTime,
       ...this.lvlStats,
       seed: this.seed,
@@ -3201,6 +3343,7 @@ export class GameEngine {
         this.audio.playBump();
         this.flagRejectionMessage = rejection;
         this.flagRejectionTimer = 3.0;
+        this.levelAnnouncementMessage = null; this.levelAnnouncementTimer = 0; // ce qui manque passe avant tout autre bandeau
       }
       return;
     }
@@ -3242,20 +3385,25 @@ export class GameEngine {
     // Vortex : tout est fait (boss vaincu), et on est dans les 80 % du début du niveau
     const flag = L.flagPole;
     const far = p.x < flag.x * 0.8;
-    if (!(objOk && bossDown && far) || flag.isTriggered) { this.vortex = null; this.vortexNear = false; return; }
+    if (!(objOk && bossDown && far) || flag.isTriggered) { this.vortex = null; this.vortexNear = false; this.vortexArrow = 0; return; }
     if (this.vortex && Math.abs(this.vortex.x - p.x) > this.viewW * 1.4) this.vortex = null; // il se replace près de toi
     if (!this.vortex) this.vortex = this.placeVortex();
     const v = this.vortex;
+    if (v && !this.vortexSeen) { // première apparition : on prévient, sinon il passe inaperçu
+      this.vortexSeen = true;
+      this.audio.playVictory?.();
+      this.levelAnnouncementMessage = '🌀 VORTEX OUVERT : ↓ DESSUS POUR ALLER À LA PORTE'; this.levelAnnouncementTimer = 4;
+    }
+    this.vortexArrow = v ? (v.x > this.cameraX + this.viewW - 30 ? 1 : (v.x < this.cameraX + 30 ? -1 : 0)) : 0;
     this.vortexNear = !!v && p.isGrounded && Math.abs((p.x + p.width / 2) - v.x) < 34;
     if (v) v.t += dt;
     if (this.vortexNear && this.inputDown && !(this.teleportFx > 0)) {
       p.x = flag.x - 74; p.y = GROUND_Y - p.height; p.vx = 0; p.vy = 0; p.isGrounded = true;
       p.invincibilityTimer = Math.max(p.invincibilityTimer, 1.5);
-      this.teleportFx = 0.6; this.vortex = null; this.vortexNear = false;
+      this.teleportFx = 0.6; this.vortex = null; this.vortexNear = false; this.vortexArrow = 0;
       this.cameraX = clamp(p.x - this.viewW * 0.41, 0, Math.max(0, L.levelWidth - this.viewW));
       this.audio.playWarp?.();
     }
-    if (this.teleportFx > 0) this.teleportFx -= dt;
   }
 
   /** Cherche un bout de sol plat et libre près du joueur (rien dessus, ni ennemi, ni piège, ni trou). */
@@ -3264,20 +3412,32 @@ export class GameEngine {
     const flag = L.flagPole;
     const ground = (x) => L.blocks.some((b) => b.type === BlockType.GROUND && b.y >= 300 && x >= b.x && x < b.x + b.width);
     const solidAbove = (x) => L.blocks.some((b) => b.type !== BlockType.GROUND && b.y + b.height > GROUND_Y - 110 && b.y < GROUND_Y && x + 36 > b.x && x - 36 < b.x + b.width);
-    const free = (x) => {
+    // tier 0 = tout propre ; 1 = on tolère un ennemi proche (il bouge) ; 2 = + boue et pièges à feu ; 3 = + blocs au-dessus ; 4 = juste du sol.
+    // Les ressorts, tuyaux et pièges au sol ne sont tolérés qu'au dernier cran (un ressort catapulte le héros hors du vortex).
+    const free = (x, tier) => {
       if (x < 80 || x > flag.x * 0.78 || (L.arena && x > L.arena.left - 100 && x < L.arena.right + 100)) return false;
       if (![-36, -18, 0, 18, 36].every((d) => ground(x + d))) return false;
-      if (solidAbove(x)) return false;
+      if (tier >= 4) return true;
       if (L.pipes?.some((q) => Math.abs(q.x + (q.width ?? 60) / 2 - x) < 80)) return false;
-      if (L.enemies.some((n) => n.isAlive && Math.abs(n.x - x) < 110)) return false;
       if ((L.hazards || []).some((h) => x > h.x - 50 && x < h.x + (h.w ?? 40) + 50)) return false;
       if ((L.springs || []).some((s) => Math.abs(s.x - x) < 70)) return false;
-      if ((L.fireTraps || []).some((f) => Math.abs(f.x - x) < 90)) return false;
-      if ((L.mud || []).some((m) => x > m.x - 40 && x < m.x + (m.width ?? 80) + 40)) return false;
+      if (tier < 3 && solidAbove(x)) return false;
+      if (tier < 2) {
+        if ((L.fireTraps || []).some((f) => Math.abs(f.x - x) < 90)) return false;
+        if ((L.mud || []).some((m) => x > m.x - 40 && x < m.x + (m.width ?? 80) + 40)) return false;
+      }
+      if (tier < 1 && L.enemies.some((n) => n.isAlive && Math.abs(n.x - x) < 110)) return false;
       return true;
     };
     const cx = p.x + p.width / 2;
-    for (let d = 150; d <= 900; d += 30) for (const s of [1, -1]) { const x = cx + s * d; if (free(x)) return { x, t: 0 }; }
+    // d'abord dans l'écran visible, le plus près possible de toi (mais pas collé) ; on assouplit les règles plutôt que de le mettre hors champ
+    const lo = this.cameraX + 70; const hi = this.cameraX + this.viewW - 70;
+    for (let tier = 0; tier <= 4; tier++) {
+      for (let d = 110; d <= this.viewW; d += 30) for (const s of [1, -1]) { const x = cx + s * d; if (x >= lo && x <= hi && free(x, tier)) return { x, t: 0 }; }
+    }
+    for (let tier = 0; tier <= 4; tier++) {
+      for (let d = 60; d <= 900; d += 30) for (const s of [1, -1]) { const x = cx + s * d; if (free(x, tier)) return { x, t: 0 }; }
+    }
     return null;
   }
 

@@ -430,3 +430,13 @@ a.btn { text-decoration: none; }
 .kp-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0; }
 .kp-pad button { font-size: 22px; font-weight: 800; padding: 12px 0; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: #263238; color: #fff; }
 .kp-pad button:active { background: #455A64; }
+
+/* --- étoile « objets » : badge vert quand l'objectif est atteint --- */
+.objbadge {
+  position: absolute; top: 46px; left: 50%; transform: translateX(-50%); z-index: 13; pointer-events: none;
+  padding: 4px 12px; border-radius: 999px; font: 800 12px/1.2 system-ui, sans-serif; letter-spacing: 0.4px;
+  color: #07210f; background: #69f0ae; border: 2px solid #fff; box-shadow: 0 0 14px rgba(105, 240, 174, 0.8);
+  white-space: nowrap;
+}
+.objbadge.pop { animation: objpop 0.9s ease-out 1; }
+@keyframes objpop { 0% { transform: translateX(-50%) scale(0.4); opacity: 0; } 40% { transform: translateX(-50%) scale(1.35); opacity: 1; } 100% { transform: translateX(-50%) scale(1); } }

@@ -170,13 +170,18 @@ THEMES.office = { ...THEMES.spa, collect: 'clip', ground: 'office', skyTop: '#CF
   soil: '#78909C', soilDark: '#455A64', grass: '#B0BEC5', grassDark: '#78909C',
   wall: '#B0BEC5', wallDark: '#546E7A', trim: '#ECEFF1', pennant: '#FFC107' };
 THEMES.executive = { ...THEMES.office, collect: 'ingot' };
+THEMES.tw0 = { ...THEMES.executive, skyTop: '#E8DFD0', skyBot: '#F5EFE6', soil: '#A1887F', soilDark: '#6D4C41', grass: '#D7CCC8', grassDark: '#A1887F', wall: '#BCAAA4', wallDark: '#6D4C41', trim: '#EFEBE9' };
+THEMES.tw1 = { ...THEMES.executive, skyTop: '#B3E5FC', skyBot: '#E1F5FE', soil: '#607D8B', soilDark: '#37474F', grass: '#CFD8DC', grassDark: '#90A4AE', wall: '#B0BEC5', wallDark: '#455A64' };
+THEMES.tw2 = { ...THEMES.executive, skyTop: '#0D1B2A', skyBot: '#16304A', soil: '#263238', soilDark: '#10181C', grass: '#455A64', grassDark: '#263238', brick: '#546E7A', brickDark: '#263238', brickHi: '#90A4AE', wall: '#37474F', wallDark: '#10181C', trim: '#607D8B' };
+THEMES.tw3 = { ...THEMES.executive, skyTop: '#0B0F2A', skyBot: '#1A1446', soil: '#1F1B45', soilDark: '#0F0C2A', grass: '#4527A0', grassDark: '#311B92', brick: '#5C6BC0', brickDark: '#283593', brickHi: '#9FA8DA', wall: '#283593', wallDark: '#0F0C2A', trim: '#7986CB' };
+THEMES.tw4 = { ...THEMES.executive, skyTop: '#3E2723', skyBot: '#5D4037', soil: '#4E342E', soilDark: '#2E1B16', grass: '#8D6E63', grassDark: '#5D4037', brick: '#A1887F', brickDark: '#5D4037', brickHi: '#D7CCC8', wall: '#6D4C41', wallDark: '#3E2723', trim: '#FFD54F', pennant: '#FFD54F' };
 let T = THEMES.day;
 
 // Aperçu : ajoute ?look=night (ou day, volcano) à l'adresse pour voir un autre thème sur n'importe quel niveau.
 const LOOK_OVERRIDE = (() => {
   try { return new URLSearchParams(window.location.search).get('look'); } catch { return null; }
 })();
-const lookFor = (engine) => THEMES[LOOK_OVERRIDE] || THEMES[engine.def.look] || THEMES.day;
+const lookFor = (engine) => THEMES[LOOK_OVERRIDE] || (engine.def.tower ? THEMES['tw' + Math.max(0, Math.min(4, engine.floorIdx || 0))] : null) || THEMES[engine.def.look] || THEMES.day;
 
 const glow = (x, y, r, col, alpha) => {
   const g = c.createRadialGradient(x, y, 0, x, y, r);
@@ -283,14 +288,14 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   c.fillStyle = sky;
   c.fillRect(0, 0, viewW, viewH);
   if (cycle) drawDaySun(dayProg, viewW); else drawSkyDecor(viewW, viewH, camX);
-  if (T.indoor) drawWallpaper(viewW, viewH, camX);
+  if (T.indoor && !engine.def.tower) drawWallpaper(viewW, viewH, camX);
   if (T.sea) drawSea(viewW, level.groundY, camX);
 
   c.save();
   c.translate(0, extraY);
 
   // 2. Décor parallaxe
-  drawBackground(level.backgroundElements, camX, viewW);
+  if (engine.def.tower) drawTowerBackdrop(engine, camX, viewW); else drawBackground(level.backgroundElements, camX, viewW);
 
   // 3. Château
   drawCastle(level.castleX, level.groundY, camX);
@@ -325,6 +330,8 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   if (level.slides) drawSlides(level, camX, viewW);
   if (level.clues) drawClues(level, camX, viewW);
   if (level.keys) drawTowerKeys(level, camX, viewW);
+  if (level.elevators) drawElevators(level, camX, viewW, engine);
+  if (level.winds) drawWinds(level, camX, viewW, engine);
   for (const em of level.embers || []) { const ex = em.x - camX; if (ex < -20 || ex > viewW + 20) continue; const f = Math.sin(performance.now() / 60 + em.x) * 2; glow(ex, em.y - 8, 18, '#FF6D00', Math.min(1, em.t) * 0.6); polyFill('#FF5722', [[ex - 7, em.y], [ex - 3, em.y - 14 - f], [ex, em.y - 6], [ex + 4, em.y - 18 + f], [ex + 7, em.y]]); polyFill('#FFC107', [[ex - 3, em.y], [ex, em.y - 9], [ex + 3, em.y]]); }
   for (const lg of level.logs || []) if (lg.x - camX > -80 && lg.x - camX < viewW + 80) drawLogCar(lg, camX);
 
@@ -432,7 +439,7 @@ export function drawWorld(ctx, engine, viewW, viewH) {
       width: engine.def.announceBig ? 540 : 520, height: engine.def.announceBig ? 64 : 48, fill: 'rgba(183,28,28,0.93)', border: '#FFD700', bw: 3, color: '#FFFFFF', size: engine.def.announceBig ? 24 : 16, pulse: 0.04, freq: 12,
     });
   }
-  if (engine.levelAnnouncementTimer > 0 && engine.levelAnnouncementMessage) {
+  if (engine.levelAnnouncementTimer > 0 && engine.levelAnnouncementMessage && !(engine.flagRejectionTimer > 0 && engine.flagRejectionMessage)) { // le message de refus passe avant
     drawBanner(viewW, engine.levelAnnouncementMessage, engine.levelAnnouncementTimer, {
       width: engine.def.announceBig ? 520 : 460, height: engine.def.announceBig ? 72 : 52, fill: 'rgba(62,10,10,0.93)', border: '#FF5722', bw: 3.5, color: '#FFEB3B', size: engine.def.announceBig ? 30 : 18, pulse: 0.05, freq: 10,
     });
@@ -445,13 +452,16 @@ export function drawWorld(ctx, engine, viewW, viewH) {
     polyStroke('#8A6D00', dir > 0 ? [[ax - 16, ay - 14], [ax + 12, ay], [ax - 16, ay + 14]] : [[ax + 16, ay - 14], [ax - 12, ay], [ax + 16, ay + 14]], 2.5);
     text('BOSS', ax - dir * 14, ay + 28, '#FFEB3B', 11, 'center'); c.globalAlpha = 1;
   }
-  if (engine.def.tower && engine.roomIdx === 4) { // salle de sécurité : zone sombre, on n'y voit qu'à la lampe
-    const px = engine.player.x + engine.player.width / 2 - engine.cameraX; const py = engine.player.y + 24;
-    const gr = c.createRadialGradient(px, py, 70, px, py, 230); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(5,10,20,0.82)');
-    c.fillStyle = gr; c.fillRect(0, 0, viewW, viewH);
+  if (engine.vortexArrow) { // flèche clignotante vers le vortex quand il est hors de l'écran
+    const dir = engine.vortexArrow; const ax = dir > 0 ? viewW - 30 : 30; const ay = viewH * 0.42;
+    const bl = (Math.trunc(performance.now() / 350) % 2 === 0) ? 1 : 0.4; c.globalAlpha = bl;
+    polyFill('#7CF3FF', dir > 0 ? [[ax - 16, ay - 14], [ax + 12, ay], [ax - 16, ay + 14]] : [[ax + 16, ay - 14], [ax - 12, ay], [ax + 16, ay + 14]]);
+    polyStroke('#2B6F8A', dir > 0 ? [[ax - 16, ay - 14], [ax + 12, ay], [ax - 16, ay + 14]] : [[ax + 16, ay - 14], [ax - 12, ay], [ax + 16, ay + 14]], 2.5);
+    text('🌀', ax - dir * 14, ay + 28, '#7CF3FF', 13, 'center'); c.globalAlpha = 1;
   }
   if (engine.teleportFx > 0) { c.globalAlpha = Math.min(0.85, (engine.teleportFx / 0.6) * 0.85); fillR('#FFFFFF', 0, 0, viewW, viewH); c.globalAlpha = 1; }
   c.restore();
+  if (engine.def.tower) { if (engine.elev) drawElevatorScene(engine, viewW, viewH); if (engine.winFall) drawFallScene(engine, viewW, viewH); }
 }
 
 // ---------------------------------------------------------------- niveau de nuit : candélabres, armoire, obscurité
@@ -1413,6 +1423,7 @@ function drawFireTrap(trap, camX) {
   const w = trap.width;
   const phase = trap.currentPhase();
 
+  if (trap.column && trap.skin === 'arc') { drawArcTrap(trap, rx, ry, w, phase); return; }
   if (trap.column) {
     // Colonne de flamme d'une case : petite flamme au sol, avertissement, puis colonne jusqu'en haut
     const t = trap.cycleTime;
@@ -1626,6 +1637,10 @@ function drawEnemyInner(enemy, camX) {
   }
 
   if (enemy.skin === 'suit') { drawSuit(enemy, camX); return; }
+  if (enemy.skin === 'cleanbot') { drawCleanBot(enemy, camX); return; }
+  if (enemy.skin === 'printer') { drawPrinterMon(enemy, camX); return; }
+  if (enemy.skin === 'zapbot') { drawZapBot(enemy, camX); return; }
+  if (enemy.skin === 'robot') { drawPatrolRobot(enemy, camX); return; }
   if (enemy.skin === 'intern') { drawIntern(enemy, camX); return; }
   if (enemy.skin === 'camera') { drawCamera(enemy, camX); return; }
   if (enemy.skin === 'kidrun') { drawKidRun(enemy, camX); return; }
@@ -2722,7 +2737,7 @@ function drawBossBar(boss, camX, viewW, arena) {
   const hudX = (viewW - hudW) / 2; const hudY = 58;
   fillRR('rgba(42,13,27,0.87)', hudX, hudY, hudW, hudH, 8);
   strokeRR('#FF1744', hudX, hudY, hudW, hudH, 8, 2);
-  text((boss.kind === 'bat' && curLevel && curLevel.rave) ? 'DJ CHAUVE-SOURIS' : (boss.tower ? (boss.health > 6 ? "L'IA DU CONCEPTEUR" : 'LE CONCEPTEUR') : (BOSS_NAMES[boss.kind] || 'BOSS')), hudX + 12, hudY + 11, '#FFD700', 12);
+  text((boss.kind === 'bat' && curLevel && curLevel.rave) ? 'DJ CHAUVE-SOURIS' : (boss.tower ? (boss.ia ? "L'IA DU CONCEPTEUR" : 'LE CONCEPTEUR') : (BOSS_NAMES[boss.kind] || 'BOSS')), hudX + 12, hudY + 11, '#FFD700', 12);
   const mh = boss.maxHealth; const sp = mh > 5 ? 14 : 22; const dr = mh > 5 ? 5 : 7;
   for (let i = 1; i <= mh; i++) {
     circ(i <= boss.health ? '#FF1744' : 'rgba(102,102,102,0.4)', dr, hudX + hudW - 14 - (mh - i) * sp, hudY + 18);
@@ -3021,7 +3036,6 @@ function drawBossKind(boss, camX, viewW) {
     default: break;
   }
   if (boss.state === 'TELL') bossTellFx(rx, ry, w, h);
-  if (curEngine?.shieldActive?.() && curEngine.def.tower) bossShieldFx(rx, ry, w, h);
   c.restore();
 }
 
@@ -3142,6 +3156,21 @@ function drawBossProjectile(bp, camX) {
       fillRR('#FFC107', rx - 9, bp.y - 4, 18, 14, 3); strokeRR('#8A5A00', rx - 9, bp.y - 4, 18, 14, 3, 1.6);
       c.beginPath(); c.arc(rx, bp.y - 4, 6, Math.PI, 0); c.strokeStyle = '#8A5A00'; c.lineWidth = 2.6; c.stroke(); circ('#5D4037', 2, rx, bp.y + 3);
       break;
+    case 'laptop':
+      c.save(); c.translate(rx, bp.y); c.rotate(performance.now() / 120 + bp.x * 0.05);
+      fillRR('#37474F', -12, -3, 24, 12, 2); fillRR('#80DEEA', -10, -14, 20, 12, 2); strokeRR('#263238', -10, -14, 20, 12, 2, 1.4);
+      c.restore();
+      break;
+    case 'tablet':
+      c.save(); c.translate(rx, bp.y); c.rotate(performance.now() / 100 + bp.x * 0.05);
+      fillRR('#263238', -7, -11, 14, 22, 2); fillRR('#4FC3F7', -5, -9, 10, 16, 1); circ('#CFD8DC', 1.4, 0, 9);
+      c.restore();
+      break;
+    case 'pen':
+      c.save(); c.translate(rx, bp.y); c.rotate(Math.atan2(bp.vy, bp.vx));
+      fillR('#FFC107', -12, -2.5, 20, 5); polyFill('#FFCCBC', [[8, -2.5], [14, 0], [8, 2.5]]); fillR('#EF5350', -14, -2.5, 3, 5);
+      c.restore();
+      break;
     case 'mug':
       c.save(); c.translate(rx, bp.y); c.rotate(performance.now() / 110 + bp.x * 0.05);
       fillRR('#FFFFFF', -8, -8, 16, 16, 3); strokeRR('#546E7A', -8, -8, 16, 16, 3, 1.6); fillR('#6D4C41', -6, -6, 12, 4); circS('#546E7A', 4, 10, 0, 1.8);
@@ -3259,7 +3288,7 @@ function drawBanner(viewW, message, timer, o) {
 let lanternMode = false; let lanternLit = false;
 let curLevelId = ''; let curEngine = null;
 function drawVortex(v, camX, near) {
-  const cx = v.x - camX; const cy = GROUND_Y - 34; const t = v.t || 0;
+  const cx = v.x - camX; const cy = GROUND_Y_REF - 34; const t = v.t || 0;
   glow(cx, cy, 52, '#B388FF', 0.55);
   for (let k = 0; k < 4; k++) {
     const a = t * (3 + k) + k * 1.6; const rr = 26 - k * 5;
@@ -4175,18 +4204,9 @@ function drawTowerKeys(level, camX, viewW) {
     fillR('#B0BEC5', rx + 12, k.y - 5 + bob, 9, 10); fillR('#263238', rx + 15, k.y - 2 + bob, 2, 2); fillR('#263238', rx + 15, k.y + 2 + bob, 2, 2);
     circ('#69F0AE', 2.2, rx - 6, k.y + bob);
   }
-  // porte de l'arène, fermée tant qu'il manque des clés
-  const got = level.keys.filter((k) => k.got).length;
-  if (level.arena && got < level.keys.length) {
-    const gx = level.arena.left - 2 * 40 - camX;
-    if (gx > -60 && gx < viewW + 60) {
-      fillRR('#263238', gx, GROUND_Y_REF - 150, 16, 150, 3); strokeRR('#40C4FF', gx, GROUND_Y_REF - 150, 16, 150, 3, 2);
-      text('🔒', gx + 8, GROUND_Y_REF - 100, '#FFFFFF', 22, 'center');
-    }
-  }
   // compteur de clés
   fillRR('rgba(30,40,50,0.85)', viewW / 2 - 52, 100, 104, 24, 12); strokeRR('#40C4FF', viewW / 2 - 52, 100, 104, 24, 12, 1.6);
-  text('🔑 ' + got + ' / ' + level.keys.length, viewW / 2, 105, '#80D8FF', 14, 'center');
+  text('🔑 ' + level.keys.filter((k) => k.got).length + ' / ' + level.keys.length, viewW / 2, 105, '#80D8FF', 14, 'center');
 }
 
 function drawClues(level, camX, viewW) {
@@ -4260,7 +4280,7 @@ function drawGameMaster(boss, rx, ry, w, h) {
 
 function drawConcepteur(boss, rx, ry, w, h) {
   const t = performance.now() / 1000; const st = boss.state; const cx = rx + w / 2;
-  if (boss.health > 6) { // phase 1 : l'IA, un écran-visage géant qui flotte
+  if (boss.ia) { // l'IA : un écran-visage géant qui flotte
     const hover = Math.sin(t * 2) * 6; const fire = st === 'AIM' || st === 'BEAM' || st === 'THROW';
     glow(cx, ry + h * 0.4, 130, fire ? '#FF1744' : '#40C4FF', 0.45);
     fillRR('#1B2733', rx + 8, ry + 10 + hover, w - 16, h * 0.62, 14); strokeRR('#40C4FF', rx + 8, ry + 10 + hover, w - 16, h * 0.62, 14, 4);
@@ -4282,7 +4302,10 @@ function drawConcepteur(boss, rx, ry, w, h) {
   c.save();
   if (!boss.isFacingLeft) { c.translate(cx, 0); c.scale(-1, 1); c.translate(-cx, 0); }
   const jig = warn ? Math.sin(t * 60) * 3 : 0;
-  drawCartoonHero(seb, rx - 6 + jig, ry - 6, w + 12, h + 6, { walk: rest ? 0 : t * 4, airborne: false, vy: 0, sleeping: rest, rage: warn, pColor: seb.primary, sColor: seb.secondary });
+  // chaise de bureau à roulettes sous le Concepteur
+  fillRR('#263238', rx + w * 0.55, ry + h * 0.35, 24, h * 0.5, 8); line('#455A64', cx, ry + h - 22, cx, ry + h - 8, 7);
+  for (const dx of [-34, -17, 0, 17, 34]) { line('#455A64', cx, ry + h - 10, cx + dx, ry + h - 3, 4); circ('#111111', 4, cx + dx, ry + h - 2); }
+  drawCartoonHero(seb, rx - 6 + jig, ry - 12, w + 12, h - 6, { walk: rest ? 0 : t * 4, airborne: false, vy: 0, sleeping: rest, rage: warn, pColor: seb.primary, sColor: seb.secondary });
   c.restore();
   c.globalAlpha = 1;
   if (boss.ticWord) { // le mot du tic, bien lisible
@@ -4532,4 +4555,233 @@ function drawEndDoor(flag, rx) {
     const bl = (Math.trunc(performance.now() / 320) % 2 === 0) ? 1 : 0.35; c.globalAlpha = bl; polyFill('#FFEB3B', [[dx + dw / 2 - 9, top - 30], [dx + dw / 2 + 9, top - 30], [dx + dw / 2, top - 14]]); polyStroke('#8A6D00', [[dx + dw / 2 - 9, top - 30], [dx + dw / 2 + 9, top - 30], [dx + dw / 2, top - 14]], 2); c.globalAlpha = 1;
   }
   if (locked && !open) { fillRR('#FFC107', dx + dw / 2 - 9, top + 46, 18, 14, 3); strokeRR('#8A5A00', dx + dw / 2 - 9, top + 46, 18, 14, 3, 2); c.strokeStyle = '#8A5A00'; c.lineWidth = 3; c.beginPath(); c.arc(dx + dw / 2, top + 46, 6, Math.PI, 0); c.stroke(); }
+}
+
+// ================================================================== LA TOUR DU CONCEPTEUR (v2.25) : décors d'étage, ascenseurs, ventilateurs, scènes
+const GY = GROUND_Y_REF;
+
+/** Décor de fond de l'étage en cours (parallaxe douce). */
+function drawTowerBackdrop(engine, camX, viewW) {
+  const f = Math.max(0, Math.min(4, engine.floorIdx || 0));
+  const t = performance.now() / 1000;
+  const par = 0.45;
+  const ox = camX * par;
+  const first = (period) => Math.floor(ox / period) - 1;
+  const last = (period) => Math.ceil((ox + viewW) / period) + 1;
+  // mur de fond
+  const wallTop = { 0: '#EFE6D8', 1: '#ECEFF1', 2: '#14202B', 3: '#141036', 4: '#4E342E' }[f];
+  const wallBot = { 0: '#D7CCC8', 1: '#CFD8DC', 2: '#0B141C', 3: '#0A0824', 4: '#3E2723' }[f];
+  const g = c.createLinearGradient(0, 0, 0, GY); g.addColorStop(0, wallTop); g.addColorStop(1, wallBot); c.fillStyle = g; c.fillRect(0, 0, viewW, GY);
+  if (f === 0) { // accueil : baies vitrées sur la ville, comptoir, plantes, portes tournantes
+    for (let k = first(360); k <= last(360); k++) {
+      const x = k * 360 - ox;
+      fillR('#B3E5FC', x + 30, 40, 150, 190); for (let b = 0; b < 5; b++) fillR('#81A9C0', x + 44 + b * 26, 120 + (b % 3) * 22, 18, 110 - (b % 3) * 22);
+      strokeR('#8D6E63', x + 30, 40, 150, 190, 5); line('#8D6E63', x + 105, 40, x + 105, 230, 4);
+      fillRR('#6D4C41', x + 200, GY - 74, 130, 26, 4); fillR('#8D6E63', x + 204, GY - 48, 122, 48); text('ACCUEIL', x + 265, GY - 70, '#FFE082', 11, 'center');
+      circ('#2E7D32', 17, x + 18, GY - 52); circ('#388E3C', 12, x + 8, GY - 64); fillR('#8D6E63', x + 8, GY - 36, 20, 36);
+    }
+    for (let k = first(1100); k <= last(1100); k++) { const x = k * 1100 + 500 - ox; circS('#546E7A', 36, x, GY - 38, 4); for (let a = 0; a < 3; a++) { const an = t * 0.8 + a * 2.09; line('#90A4AE', x, GY - 38, x + Math.cos(an) * 34, GY - 38 + Math.sin(an) * 34, 4); } }
+  } else if (f === 1) { // bureaux high-tech : open space vitré, écrans, cloisons de verre
+    for (let k = first(300); k <= last(300); k++) {
+      const x = k * 300 - ox;
+      fillR('#B3E5FC', x + 10, 30, 90, 200); fillR('#E1F5FE', x + 10, 30, 90, 30); strokeR('#90A4AE', x + 10, 30, 90, 200, 3);
+      fillRR('#37474F', x + 130, GY - 100, 70, 44, 4); fillR('#263238', x + 138, GY - 94, 54, 30); const blink = Math.trunc(t * 1.5 + k) % 3;
+      fillR(['#69F0AE', '#40C4FF', '#FFAB40'][blink], x + 142, GY - 88, 20, 4); fillR('#40C4FF', x + 142, GY - 80, 38, 3); fillR('#B0BEC5', x + 160, GY - 56, 10, 14);
+      fillR('#CFD8DC', x + 110, GY - 44, 120, 8); fillR('#90A4AE', x + 120, GY - 36, 6, 36); fillR('#90A4AE', x + 214, GY - 36, 6, 36);
+      c.globalAlpha = 0.25; fillR('#FFFFFF', x + 240, 30, 50, 200); c.globalAlpha = 1;
+    }
+  } else if (f === 2) { // salle des serveurs : baies à LED bleues, câbles, grands ventilateurs muraux
+    for (let k = first(130); k <= last(130); k++) {
+      const x = k * 130 - ox;
+      fillRR('#1C2B36', x + 8, GY - 190, 78, 190, 4); strokeRR('#455A64', x + 8, GY - 190, 78, 190, 4, 2);
+      for (let r = 0; r < 9; r++) { fillR('#0A1218', x + 14, GY - 182 + r * 20, 66, 14); const on = Math.sin(t * 3 + r * 1.7 + k * 2.3) > -0.2; fillR(on ? '#40C4FF' : '#0D3B52', x + 18, GY - 178 + r * 20, 5, 4); fillR(((r + k) % 4 === 0) ? '#69F0AE' : '#0D3B52', x + 27, GY - 178 + r * 20, 5, 4); }
+    }
+    for (let k = first(520); k <= last(520); k++) { const x = k * 520 + 260 - ox; circ('#0A1218', 54, x, 130); circS('#607D8B', 54, x, 130, 5); for (let a = 0; a < 4; a++) { const an = t * 9 + a * 1.571; polyFill('#78909C', [[x, 130], [x + Math.cos(an) * 48, 130 + Math.sin(an) * 48], [x + Math.cos(an + 0.55) * 44, 130 + Math.sin(an + 0.55) * 44]]); } circ('#37474F', 7, x, 130); }
+    for (let k = first(260); k <= last(260); k++) { const x = k * 260 - ox; c.beginPath(); c.moveTo(x, 14); c.quadraticCurveTo(x + 130, 60, x + 260, 14); c.strokeStyle = '#37474F'; c.lineWidth = 6; c.stroke(); }
+  } else if (f === 3) { // IA et robots : écrans-visages, circuits lumineux
+    for (let k = first(340); k <= last(340); k++) {
+      const x = k * 340 - ox;
+      fillRR('#0B0F2A', x + 20, 40, 150, 150, 10); strokeRR('#40C4FF', x + 20, 40, 150, 150, 10, 3);
+      const a = 0.5 + 0.5 * Math.sin(t * 2 + k); circ('#40C4FF', 15, x + 70, 100); circ('#40C4FF', 15, x + 120, 100); circ('#0B0F2A', 5 + a * 3, x + 70 + Math.sin(t) * 4, 100); circ('#0B0F2A', 5 + a * 3, x + 120 + Math.sin(t) * 4, 100);
+      line('#40C4FF', x + 70, 152, x + 120, 152 + Math.sin(t * 3) * 4, 4);
+      line('#7986CB', x + 175, 70, x + 300, 70, 3); line('#7986CB', x + 300, 70, x + 300, 160, 3); circ('#69F0AE', 4, x + 300, 160); line('#7986CB', x + 175, 130, x + 250, 130, 3); circ('#FF5252', 4, x + 250, 130);
+      fillRR('#1A1446', x + 220, GY - 110, 44, 110, 6); circ('#9FA8DA', 14, x + 242, GY - 124); circ(Math.sin(t * 5 + k) > 0 ? '#FF1744' : '#7F0000', 4, x + 242, GY - 124); // silhouette de robot au repos
+    }
+  } else { // étage 4 : bureau géant, boiseries, cadres avec les héros, grande fenêtre (à gauche, en coordonnées du monde)
+    const L = engine.level; const fl = L.floors[4]; const wx0 = fl.from * TILE_SIZE - camX;
+    for (let k = first(200); k <= last(200); k++) { const x = k * 200 - ox; fillR('#5D4037', x, 0, 8, GY); fillR('#3E2723', x + 8, 0, 3, GY); }
+    fillR('#3E2723', 0, 0, viewW, 22); fillR('#FFD54F', 0, 22, viewW, 3);
+    // portraits de tous les héros jouables
+    const heroes = HEROES.filter((h) => h.id !== undefined);
+    const span = 150;
+    for (let k = first(span); k <= last(span); k++) {
+      const x = k * span - ox + 30; const h = heroes[((k % heroes.length) + heroes.length) % heroes.length];
+      fillRR('#FFD54F', x - 6, 46, 96, 116, 5); fillRR('#3E2723', x, 52, 84, 104, 3); fillRR(h.secondary || '#78909C', x + 4, 56, 76, 96, 2);
+      c.save(); c.beginPath(); c.rect(x + 4, 56, 76, 96); c.clip();
+      drawCartoonHero(h, x + 16, 66, 52, 86, { walk: 0, airborne: false, vy: 0, sleeping: false, rage: false, pColor: h.primary, sColor: h.secondary });
+      c.restore();
+      fillRR('#FFD54F', x + 12, 160, 60, 10, 2); text((h.displayName || '').toUpperCase().slice(0, 9), x + 42, 161, '#3E2723', 8, 'center');
+    }
+    // grande fenêtre sur la nuit
+    fillR('#0B1030', wx0 + 10, 60, 130, 250); for (let b = 0; b < 8; b++) fillR('#26376B', wx0 + 16 + b * 15, 140 + (b * 37) % 90, 11, 170 - ((b * 37) % 90)); for (let b = 0; b < 14; b++) fillR('#FFE082', wx0 + 20 + (b * 23) % 110, 160 + (b * 31) % 130, 3, 3);
+    strokeR('#FFD54F', wx0 + 10, 60, 130, 250, 5); line('#FFD54F', wx0 + 75, 60, wx0 + 75, 310, 4);
+    if (engine.winFall && engine.winFall.phase === 'fall') { for (let b = 0; b < 9; b++) { const a = b * 0.7; line('#0B1030', wx0 + 75, 185, wx0 + 75 + Math.cos(a) * 70, 185 + Math.sin(a) * 100, 18); } }
+    // écran géant derrière le Concepteur : il s'allume selon l'attaque
+    { const ar = engine.level.arenaC; const bs = engine.level.bossC || engine.level.boss; const sx = viewW / 2 - 190; const sy = 34;
+      const word = bs.ticWord; const rest = bs.state === 'REST'; const col = word ? '#FF1744' : rest ? '#2979FF' : '#00E676';
+      fillRR('#10161C', sx - 8, sy - 8, 396, 196, 10); strokeRR('#455A64', sx - 8, sy - 8, 396, 196, 10, 3);
+      fillR(word ? '#2A0A0F' : rest ? '#0A1A33' : '#06210F', sx, sy, 380, 180);
+      for (let y = 0; y < 180; y += 6) fillR('rgba(255,255,255,0.04)', sx, sy + y, 380, 2);
+      glow(sx + 190, sy + 90, 200, col, word && Math.trunc(t * 8) % 2 ? 0.35 : 0.15);
+      text(word || (rest ? 'ERREUR 500' : 'CONCEPTEUR OS'), sx + 190, sy + 66, col, word ? 30 : 24, 'center');
+      text(word ? '⚠ ⚠ ⚠' : rest ? '[ système en panne ]' : '> tout est sous contrôle_', sx + 190, sy + 112, col, 14, 'center'); }
+    // bibliothèque et grand bureau à l'arrière-plan, côté arène
+    for (let k = first(700); k <= last(700); k++) { const x = k * 700 + 260 - ox; fillRR('#4E342E', x, GY - 150, 120, 150, 3); for (let r = 0; r < 4; r++) { fillR('#3E2723', x + 4, GY - 144 + r * 36, 112, 3); for (let b = 0; b < 8; b++) fillR(['#C62828', '#1565C0', '#F9A825', '#2E7D32'][(b + r) % 4], x + 8 + b * 13, GY - 142 + r * 36 + (b % 2) * 3, 9, 30 - (b % 2) * 3); } }
+  }
+  // plinthe
+  fillR('rgba(0,0,0,0.12)', 0, GY - 14, viewW, 14);
+}
+
+/** Ascenseurs : portes d'acier, afficheur d'étage, flèche clignotante quand on peut monter. */
+function drawElevators(level, camX, viewW, engine) {
+  const t = performance.now() / 1000;
+  for (const e of level.elevators) {
+    const rx = e.x - camX; if (rx < -120 || rx > viewW + 120) continue;
+    const open = engine.elev && engine.elev.from === e.floor && engine.elev.t < 0.4;
+    fillRR('#455A64', rx - 8, GY - 128, e.w + 16, 128, 5); strokeRR('#263238', rx - 8, GY - 128, e.w + 16, 128, 5, 2);
+    fillRR('#0A1218', rx + 2, GY - 122, e.w - 4, 20, 4); text(`${e.floor}  ▲  ${e.floor + 1}`, rx + e.w / 2, GY - 118, '#69F0AE', 12, 'center');
+    const gap = open ? 8 : 0;
+    fillR('#B0BEC5', rx + 2, GY - 100, e.w / 2 - 2 - gap, 100); fillR('#90A4AE', rx + e.w / 2 + gap, GY - 100, e.w / 2 - 2 - gap, 100);
+    line('#546E7A', rx + e.w / 2, GY - 100, rx + e.w / 2, GY, 2);
+    fillR('rgba(255,255,255,0.35)', rx + 8, GY - 92, 6, 70);
+    const k = level.keys.find((q) => q.floor === e.floor);
+    if (engine.elevNear === e.floor) { // clignotant : vert = prêt, rouge = verrouillé
+      const bl = Math.trunc(t * 2.6) % 2 === 0;
+      const col = engine.elevReady ? '#69F0AE' : '#FF5252'; c.globalAlpha = bl ? 1 : 0.35;
+      polyFill(col, [[rx + e.w / 2 - 12, GY - 146], [rx + e.w / 2 + 12, GY - 146], [rx + e.w / 2, GY - 130]]); c.globalAlpha = 1;
+      if (!engine.elevReady) text('🔒', rx + e.w / 2, GY - 176, '#FFFFFF', 18, 'center');
+    }
+    circ(k && k.got ? '#69F0AE' : '#FF5252', 3.5, rx + e.w + 2, GY - 60);
+  }
+}
+
+/** Gros ventilateurs de la salle des serveurs : ils soufflent par séquences. */
+function drawWinds(level, camX, viewW, engine) {
+  const t = performance.now() / 1000;
+  for (const w of level.winds) {
+    const x0 = w.x - camX; if (x0 + w.w < -40 || x0 > viewW + 40) continue;
+    const cx = w.dir < 0 ? x0 + w.w - 10 : x0 + 10; const cy = GY - 120;
+    glow(cx, cy, 70, w.active ? '#80D8FF' : (w.warn ? '#FFD54F' : '#455A64'), w.active ? 0.35 : 0.2);
+    fillRR('#263238', cx - 46, cy - 46, 92, 92, 10); strokeRR('#607D8B', cx - 46, cy - 46, 92, 92, 10, 3); circ('#0A1218', 38, cx, cy);
+    const sp = w.active ? 22 : (w.warn ? 6 : 1.2);
+    for (let a = 0; a < 4; a++) { const an = t * sp + a * 1.571; polyFill('#90A4AE', [[cx, cy], [cx + Math.cos(an) * 36, cy + Math.sin(an) * 36], [cx + Math.cos(an + 0.6) * 32, cy + Math.sin(an + 0.6) * 32]]); }
+    circ('#455A64', 6, cx, cy);
+    if (w.active) {
+      c.globalAlpha = 0.5;
+      for (let k = 0; k < 7; k++) { const ph = ((t * 1.8 + k * 0.31) % 1); const y = GY - 20 - ((k * 37) % 140); const x = w.dir < 0 ? x0 + w.w - ph * w.w : x0 + ph * w.w; line('#E1F5FE', x, y, x - w.dir * -26 * -1, y, 2.5); }
+      c.globalAlpha = 1;
+    }
+    if (w.warn) text('⚠', cx, cy - 66, '#FFD54F', 18, 'center');
+  }
+}
+
+/** Arc électrique (remplace la colonne de feu dans la salle des serveurs). */
+function drawArcTrap(trap, rx, ry, w, phase) {
+  const t = performance.now() / 1000; const cx = rx + w / 2;
+  fillRR('#263238', rx + 3, ry - 12, w - 6, 12, 3); fillR('#40C4FF', cx - 3, ry - 16, 6, 6); circ('#80D8FF', 4, cx, ry - 18);
+  if (phase === FireTrapPhase.WARNING) { if (Math.sin(t * 24) > 0) { glow(cx, ry - 18, 34, '#FFD54F', 0.7); line('#FFD54F', cx, ry - 18, cx + 6, ry - 44, 2); } return; }
+  if (phase !== FireTrapPhase.ERUPTING) { c.globalAlpha = 0.5 + 0.3 * Math.sin(t * 5); circ('#40C4FF', 3, cx, ry - 18); c.globalAlpha = 1; return; }
+  const top = ry - trap.geyserHeight;
+  glow(cx, (top + ry) / 2, 90, '#40C4FF', 0.35);
+  for (let k = 0; k < 3; k++) {
+    c.beginPath(); c.moveTo(cx, ry - 18);
+    const n = 9;
+    for (let i = 1; i <= n; i++) { const yy = ry - 18 - (i / n) * (ry - 18 - top); const jx = Math.sin(t * 50 + i * 2.3 + k * 1.9) * (14 - k * 3); c.lineTo(cx + jx, yy); }
+    c.strokeStyle = k === 0 ? '#FFFFFF' : '#40C4FF'; c.lineWidth = k === 0 ? 2.4 : 4; c.globalAlpha = k === 0 ? 1 : 0.65; c.stroke(); c.globalAlpha = 1;
+  }
+}
+
+function drawCleanBot(en, camX) { // robot de ménage : disque qui lisse le sol
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  oval('#37474F', rx - 2, ry + h - 24, w + 4, 24); oval('#ECEFF1', rx + 2, ry + h - 34, w - 4, 26); ovalS('#78909C', rx + 2, ry + h - 34, w - 4, 26, 2);
+  circ(Math.sin(t * 6) > 0 ? '#69F0AE' : '#1B5E20', 4, rx + w / 2, ry + h - 24); circ('#263238', 5, rx + 9, ry + h - 20); circ('#263238', 5, rx + w - 9, ry + h - 20);
+  line('#FFD54F', rx + w / 2, ry + h - 34, rx + w / 2, ry + h - 46, 3); circ('#FF7043', 4, rx + w / 2, ry + h - 48);
+}
+function drawPrinterMon(en, camX) { // imprimante qui saute et crache des feuilles
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000;
+  fillRR('#CFD8DC', rx, ry + 8, w, h - 8, 5); strokeRR('#455A64', rx, ry + 8, w, h - 8, 5, 2); fillR('#263238', rx + 5, ry + 14, w - 10, 6);
+  const p = (t * 4 + en.id) % 1; fillR('#FFFFFF', rx + 7, ry - 4 - p * 6, w - 14, 14); line('#90A4AE', rx + 10, ry + 1 - p * 6, rx + w - 10, ry + 1 - p * 6, 1.2);
+  circ('#EF5350', 2.6, rx + w - 8, ry + 28); circ('#FFFFFF', 3, rx + 10, ry + 26); circ('#FFFFFF', 3, rx + 22, ry + 26); circ('#1B1B1B', 1.4, rx + 11, ry + 26); circ('#1B1B1B', 1.4, rx + 23, ry + 26);
+}
+function drawZapBot(en, camX) { // petit robot à antenne, des étincelles lui sortent de la tête
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000; const dir = en.vx >= 0 ? 1 : -1;
+  fillRR('#546E7A', rx + 4, ry + 14, w - 8, h - 24, 6); strokeRR('#263238', rx + 4, ry + 14, w - 8, h - 24, 6, 2); fillRR('#37474F', rx + 8, ry + 18, w - 16, 12, 3);
+  circ('#FFEB3B', 3.5, rx + w / 2 + dir * 5, ry + 24); circ('#FFEB3B', 3.5, rx + w / 2 - dir * 5, ry + 24);
+  line('#90A4AE', rx + w / 2, ry + 14, rx + w / 2, ry + 3, 2.4); circ('#FFEB3B', 3, rx + w / 2, ry + 2);
+  if (Math.sin(t * 18 + en.id) > 0.3) { line('#80D8FF', rx + w / 2, ry + 2, rx + w / 2 + 9, ry - 5, 2); line('#80D8FF', rx + w / 2 + 9, ry - 5, rx + w / 2 + 5, ry - 11, 2); }
+  const st = Math.sin(t * 8) * 3; fillRR('#263238', rx + 6 + st, ry + h - 10, 12, 10, 3); fillRR('#263238', rx + w - 18 - st, ry + h - 10, 12, 10, 3);
+}
+function drawPatrolRobot(en, camX) { // robot patrouilleur : visière rouge
+  const rx = en.x - camX; const ry = en.y; const w = en.width; const h = en.height; const t = performance.now() / 1000; const dir = en.vx >= 0 ? 1 : -1;
+  fillRR('#9FA8DA', rx + 3, ry + 16, w - 6, h - 28, 6); strokeRR('#283593', rx + 3, ry + 16, w - 6, h - 28, 6, 2);
+  fillRR('#C5CAE9', rx + 7, ry + 1, w - 14, 18, 6); strokeRR('#283593', rx + 7, ry + 1, w - 14, 18, 6, 2);
+  fillRR('#1A1446', rx + 9 + (dir > 0 ? 6 : 0), ry + 6, w - 24, 7, 3); fillR(Math.sin(t * 6) > 0 ? '#FF1744' : '#B71C1C', rx + 11 + (dir > 0 ? 8 : 0) + Math.sin(t * 3) * 2, ry + 8, w - 30, 3);
+  const st = Math.sin(t * 7) * 4; line('#283593', rx + 10, ry + h - 14, rx + 10 + st, ry + h - 1, 6); line('#283593', rx + w - 10, ry + h - 14, rx + w - 10 - st, ry + h - 1, 6);
+  circ('#69F0AE', 2.5, rx + w / 2, ry + 26);
+}
+
+/** Cabine d'ascenseur plein écran : authentification de la clé USB, montée, « ding ». */
+function drawElevatorScene(engine, viewW, viewH) {
+  const e = engine.elev; const t = e.t;
+  const a = t < 0.4 ? t / 0.4 : t < 4.4 ? 1 : Math.max(0, 1 - (t - 4.4) / 0.6);
+  if (a <= 0) return;
+  c.save(); c.globalAlpha = a;
+  const shake = t > 1.6 && t < 4.2 ? Math.sin(t * 60) * 1.2 : 0;
+  c.translate(shake, 0);
+  const g = c.createLinearGradient(0, 0, viewW, 0); g.addColorStop(0, '#78909C'); g.addColorStop(0.5, '#CFD8DC'); g.addColorStop(1, '#78909C'); c.fillStyle = g; c.fillRect(-10, 0, viewW + 20, viewH);
+  for (let x = 0; x < viewW; x += 90) fillR('rgba(0,0,0,0.12)', x, 0, 3, viewH);
+  const fy = viewH - 70;
+  fillR('#455A64', -10, fy, viewW + 20, 80); fillR('#263238', -10, fy, viewW + 20, 5);
+  line('#B0BEC5', 20, viewH * 0.48, viewW - 20, viewH * 0.48, 8); line('#78909C', 20, viewH * 0.48 + 5, viewW - 20, viewH * 0.48 + 5, 2);
+  // afficheur d'étage
+  const dispW = 150; const dx = viewW / 2 - dispW / 2;
+  fillRR('#0A1218', dx, 18, dispW, 64, 8); strokeRR('#546E7A', dx, 18, dispW, 64, 8, 3);
+  const asc = t > 1.7 && t < 4.3; const shown = t < 2.9 ? e.from : (t < 3.9 ? (e.to > e.from ? e.from + 0.5 : e.from) : e.to);
+  const label = Number.isInteger(shown) ? String(shown) : `${e.from}→${e.to}`;
+  text(label, viewW / 2, 26, '#FF9100', 40, 'center');
+  text(asc ? (Math.trunc(t * 4) % 2 ? '▲' : '△') : '•', dx + 20, 32, '#FF9100', 22, 'center');
+  // lecteur USB et message
+  const px = viewW - 180; fillRR('#37474F', px, viewH * 0.3, 140, 120, 8); strokeRR('#90A4AE', px, viewH * 0.3, 140, 120, 8, 2);
+  fillRR('#B0BEC5', px + 50, viewH * 0.3 + 14, 40, 18, 3); fillR('#263238', px + 56, viewH * 0.3 + 18, 28, 10); 
+  const auth = t < 0.5 ? 0 : t < 1.1 ? 1 : 2;
+  if (auth === 1) { text('LECTURE…', px + 70, viewH * 0.3 + 46, '#FFEB3B', 12, 'center'); fillR('#263238', px + 14, viewH * 0.3 + 70, 112, 8); fillR('#FFEB3B', px + 14, viewH * 0.3 + 70, 112 * Math.min(1, (t - 0.5) / 0.6), 8); }
+  if (auth === 2) { text('ACCÈS', px + 70, viewH * 0.3 + 44, '#69F0AE', 15, 'center'); text('AUTORISÉ ✔', px + 70, viewH * 0.3 + 66, '#69F0AE', 15, 'center'); circ('#69F0AE', 5, px + 70, viewH * 0.3 + 100); }
+  if (auth === 0) text('CLÉ USB', px + 70, viewH * 0.3 + 52, '#80D8FF', 13, 'center');
+  // le héros dans la cabine
+  const hero = engine.hero; const hw = 46; const hh = 70;
+  if (hero) drawCartoonHero(hero, viewW * 0.34, fy - hh + 6, hw, hh, { walk: 0, airborne: false, vy: 0, sleeping: false, rage: false, pColor: hero.primary, sColor: hero.secondary });
+  // « ding » : flash blanc très court
+  if (t > 4.3 && t < 4.5) { c.globalAlpha = 0.35; fillR('#FFFFFF', -10, 0, viewW + 20, viewH); }
+  c.restore();
+}
+
+/** Chute par la fenêtre : façade qui défile, le héros tournoie et rapetisse, éclats de verre. */
+function drawFallScene(engine, viewW, viewH) {
+  const f = engine.winFall; if (f.phase !== 'fall') return;
+  const t = f.t; const a = Math.min(1, t / 0.25);
+  c.save(); c.globalAlpha = a;
+  const g = c.createLinearGradient(0, 0, 0, viewH); g.addColorStop(0, '#0B1030'); g.addColorStop(1, '#26376B'); c.fillStyle = g; c.fillRect(0, 0, viewW, viewH);
+  // façade et fenêtres qui remontent
+  const sp = 900 + t * 500;
+  for (let col = 0; col < 3; col++) for (let k = -1; k < 14; k++) {
+    const y = ((k * 120 - t * sp) % 1560 + 1560) % 1560 - 120; const x = viewW * (0.12 + col * 0.38);
+    fillR('#1E2A55', x, y, 70, 80); fillR(((k + col) % 3 === 0) ? '#FFE082' : '#0F1736', x + 6, y + 6, 58, 68);
+  }
+  // le héros
+  const hero = engine.hero; const hy = viewH * 0.12 + t * (viewH * 0.3); const sc = Math.max(0.3, 1 - t * 0.28); const cx = viewW / 2; 
+  if (hero) { c.save(); c.translate(cx, hy); c.rotate(t * 7); c.scale(sc, sc); drawCartoonHero(hero, -30, -45, 60, 90, { walk: t * 20, airborne: true, vy: 500, sleeping: false, rage: false, pColor: hero.primary, sColor: hero.secondary }); c.restore(); }
+  if (t < 1.4) text('AAAAAH !', cx, viewH * 0.06 + 20, '#FFFFFF', 30, 'center');
+  if (t < 0.6) { for (let k = 0; k < 12; k++) { const an = k * 0.52; const r = t * 520; polyFill('rgba(200,235,255,0.8)', [[cx + Math.cos(an) * r, viewH * 0.3 + Math.sin(an) * r], [cx + Math.cos(an) * r + 14, viewH * 0.3 + Math.sin(an) * r + 6], [cx + Math.cos(an) * r + 4, viewH * 0.3 + Math.sin(an) * r + 16]]); } }
+  const fade = Math.max(0, (t - 2.0) / 0.4); if (fade > 0) { c.globalAlpha = Math.min(1, fade); fillR('#000000', 0, 0, viewW, viewH); }
+  c.restore();
 }

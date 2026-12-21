@@ -1090,6 +1090,125 @@ export function generateWorldOffice() {
   });
 }
 
+
+// ================================================================== LA TOUR DU CONCEPTEUR (v2.25)
+/** 5 étages (0 à 4), chacun avec son décor : accueil, bureaux high-tech, salle des serveurs, IA et robots, bureau du Concepteur.
+ *  Chaque étage finit devant un ascenseur (clé USB de l'étage). L'IA garde l'étage 3, le Concepteur seul l'étage 4. */
+export const TOWER_FLOORS = [
+  { name: 'ACCUEIL', from: 0, len: 82 },
+  { name: 'BUREAUX HIGH-TECH', from: 82, len: 94 },
+  { name: 'SALLE DES SERVEURS', from: 176, len: 98 },
+  { name: 'IA ET ROBOTS', from: 274, len: 120 },
+  { name: 'LE BUREAU DU CONCEPTEUR', from: 394, len: 48 },
+];
+
+export function generateTower() {
+  const T = TILE_SIZE;
+  const blocks = []; const coins = []; const enemies = [];
+  let bid = 1; let cid = 1; let eid = 100;
+  const WIDTH = 442;
+  for (let tx = 0; tx < WIDTH; tx++) {
+    blocks.push(new Block({ id: bid++, x: tx * T, y: GROUND_Y, width: T, height: T, type: BlockType.GROUND }));
+    blocks.push(new Block({ id: bid++, x: tx * T, y: GROUND_Y + T, width: T, height: T * 3, type: BlockType.GROUND }));
+  }
+  const floors = TOWER_FLOORS.map((f, i) => ({ ...f, to: f.from + f.len, idx: i }));
+  let off = 0; const at = (f, dx) => floors[f].from + dx + off; // off : décalage de la 2e moitié de l'étage (contenu répété pour allonger)
+  const mystery = (tx, ty, power = null) => blocks.push(new Block({ id: bid++, x: tx * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.MYSTERY_ACTIVE, coinsRemaining: 1, power: off > 0 && power === 'life' ? 'grow' : power }));
+  const brick = (tx, ty) => blocks.push(new Block({ id: bid++, x: tx * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
+  const rock = (tx) => blocks.push(new Block({ id: bid++, x: tx * T, y: GROUND_Y - T, width: T, height: T, type: BlockType.ROCK }));
+  const coinRow = (tx0, tx1, ty) => { for (let tx = tx0; tx <= tx1; tx++) coins.push(new CoinItem({ id: cid++, x: tx * T + 6, y: GROUND_Y - ty * T })); };
+  const walker = (tile, skin, speed = 60) => { eid++; enemies.push(new Enemy({ id: eid, x: tile * T, y: GROUND_Y - 42, vx: eid % 2 === 0 ? -speed : speed, type: EnemyType.GROUND_WALKER, skin })); };
+  const hopper = (tile, skin) => { eid++; enemies.push(new Enemy({ id: eid, x: tile * T, y: GROUND_Y - 34, vx: 0, type: EnemyType.FROG, height: 34, shootCooldown: 0.5 + (eid % 3) * 0.4, skin })); };
+  const drone = (tile, h) => { eid++; const fe = new Enemy({ id: eid, x: tile * T, y: GROUND_Y - h, baseY: GROUND_Y - h, vx: -50, type: EnemyType.FLYER, skin: 'camera' }); fe.shoots = true; enemies.push(fe); };
+  const platform = (tx, n, ty = 3) => { for (let i = 0; i < n; i++) brick(tx + i, ty); };
+  const hazards = []; let hid = 1;
+  const fireTraps = []; let fid = 700;
+  const keys = []; const elevators = []; const winds = [];
+
+  // murs de fin d'étage (la caméra ne montre jamais l'étage voisin) + ascenseurs
+  for (let f = 0; f < 4; f++) {
+    const to = floors[f].to;
+    for (let h = 1; h <= 8; h++) blocks.push(new Block({ id: bid++, x: (to - 1) * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.CASTLE_WALL }));
+    elevators.push({ floor: f, x: (to - 5) * T, w: 2 * T });
+  }
+
+  // ---------- étage 0 : accueil (hall, comptoir, chaises) : doux, sol ciré
+  for (const o of [0, 30]) { off = o; const first = o === 0;
+  for (const d of [12, 24, 37]) rock(at(0, d));
+    mystery(at(0, 7), 3, 'grow'); brick(at(0, 8), 3); brick(at(0, 9), 3); coinRow(at(0, 7), at(0, 9), 4.7);
+    mystery(at(0, 18), 4, 'boots'); brick(at(0, 19), 4); coinRow(at(0, 18), at(0, 19), 5.7);
+    platform(at(0, 28), 3); if (first) keys.push({ id: 1, floor: 0, x: (at(0, 29)) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(0, 28), at(0, 30), 5.2);
+    mystery(at(0, 40), 3, 'star'); brick(at(0, 41), 3); coinRow(at(0, 40), at(0, 41), 4.7);
+    for (const d of [15, 31]) walker(at(0, d), 'cleanbot', 55);
+    walker(at(0, 21), 'suit', 70); walker(at(0, 43), 'suit', 70);
+    hazards.push({ id: hid++, kind: 'slip', skin: 'wet', x: at(0, 14) * T, w: 5 * T }, { id: hid++, kind: 'slip', skin: 'wet', x: at(0, 33) * T, w: 5 * T });
+  }
+
+  // ---------- étage 1 : bureaux high-tech
+  for (const o of [0, 36]) { off = o; const first = o === 0;
+  for (const d of [10, 22, 34, 46]) rock(at(1, d));
+    mystery(at(1, 8), 3, 'grow'); brick(at(1, 9), 3); brick(at(1, 10), 3); coinRow(at(1, 8), at(1, 10), 4.7);
+    mystery(at(1, 17), 4, 'life'); brick(at(1, 18), 4); coinRow(at(1, 17), at(1, 18), 5.7);
+    platform(at(1, 26), 3); if (first) keys.push({ id: 2, floor: 1, x: at(1, 27) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(1, 26), at(1, 28), 5.2);
+    mystery(at(1, 38), 3, 'star'); brick(at(1, 39), 3); brick(at(1, 40), 3); coinRow(at(1, 38), at(1, 40), 4.7);
+    for (const d of [13, 29, 41, 50]) walker(at(1, d), 'suit', 70);
+    hopper(at(1, 16), 'printer'); hopper(at(1, 44), 'printer');
+    drone(at(1, 24), 110); drone(at(1, 37), 150);
+    hazards.push({ id: hid++, kind: 'laser', x: at(1, 14) * T, w: 2 * T }, { id: hid++, kind: 'laser', x: at(1, 33) * T, w: 2 * T },
+      { id: hid++, kind: 'drop', skin: 'box', x: at(1, 19) * T, w: 7 * T, gap: 4 });
+  }
+
+  // ---------- étage 2 : salle des serveurs (ventilateurs qui soufflent, arcs électriques)
+  for (const o of [0, 36]) { off = o; const first = o === 0;
+  for (const d of [8, 31, 50]) rock(at(2, d));
+    mystery(at(2, 11), 3, 'grow'); brick(at(2, 12), 3); brick(at(2, 13), 3); coinRow(at(2, 11), at(2, 13), 4.7);
+    mystery(at(2, 27), 4, 'boots'); brick(at(2, 28), 4); coinRow(at(2, 27), at(2, 28), 5.7);
+    platform(at(2, 40), 3); if (first) keys.push({ id: 3, floor: 2, x: at(2, 41) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(2, 40), at(2, 42), 5.2);
+    mystery(at(2, 53), 3, 'star'); brick(at(2, 54), 3); coinRow(at(2, 53), at(2, 54), 4.7);
+    for (const d of [16, 20, 36]) fireTraps.push(new FireTrap({ id: fid++, x: at(2, d) * T, y: GROUND_Y, width: T, geyserHeight: GROUND_Y + 20, column: true, skin: 'arc' }));
+    winds.push({ x: at(2, 21) * T, w: 6 * T, dir: -1, power: 125, period: 4.4, on: 2.4, t: 0 }, { x: at(2, 44) * T, w: 6 * T, dir: 1, power: 125, period: 4.4, on: 2.4, t: 2.2 });
+    for (const d of [14, 25, 46]) walker(at(2, d), 'zapbot', 60);
+    drone(at(2, 23), 120); drone(at(2, 48), 150);
+    hazards.push({ id: hid++, kind: 'laser', x: at(2, 33) * T, w: 2 * T });
+  }
+
+  // ---------- étage 3 : IA et robots, plateformes qui clignotent, puis l'arène de l'IA
+  const cloudAt = (tx, ty, n, fade) => { for (let i = 0; i < n; i++) blocks.push(new Block({ id: bid++, x: (tx + i) * T, y: GROUND_Y - ty * T, width: T, height: T, type: BlockType.CLOUD, fade, coinsRemaining: 0 })); };
+  for (const o of [0, 40]) { off = o; const first = o === 0;
+  for (const d of [9, 25, 40]) rock(at(3, d));
+    mystery(at(3, 7), 3, 'grow'); brick(at(3, 8), 3); coinRow(at(3, 7), at(3, 8), 4.7);
+    cloudAt(at(3, 14), 3, 3, true); coinRow(at(3, 14), at(3, 16), 4.5);
+    cloudAt(at(3, 18), 4, 3, true); coinRow(at(3, 18), at(3, 20), 5.5);
+    platform(at(3, 29), 3); if (first) keys.push({ id: 4, floor: 3, x: at(3, 30) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(3, 29), at(3, 31), 5.2);
+    mystery(at(3, 34), 4, 'life'); coinRow(at(3, 34), at(3, 34), 5.7);
+    cloudAt(at(3, 44), 3, 3, true); coinRow(at(3, 44), at(3, 46), 4.5);
+    mystery(at(3, 50), 3, 'star'); brick(at(3, 51), 3); coinRow(at(3, 50), at(3, 51), 4.7);
+    for (const d of [12, 22, 33, 47]) walker(at(3, d), 'robot', 65);
+    drone(at(3, 17), 120); drone(at(3, 30), 150); drone(at(3, 45), 120);
+    hazards.push({ id: hid++, kind: 'laser', x: at(3, 21) * T, w: 2 * T }, { id: hid++, kind: 'laser', x: at(3, 37) * T, w: 2 * T }, { id: hid++, kind: 'laser', x: at(3, 48) * T, w: 2 * T });
+  }
+
+  // arène de l'IA
+  for (let h = 1; h <= 2; h++) blocks.push(new Block({ id: bid++, x: at(3, 55) * T, y: GROUND_Y - h * T, width: T, height: T, type: BlockType.CASTLE_WALL }));
+  const arena = { left: at(3, 56) * T + 40, right: at(3, 74) * T - 20 };
+  const boss = makeBoss('pdg', arena); boss.health = 4; boss.maxHealth = 4; boss.ia = true; boss.tower = true;
+
+  // ---------- étage 4 : le bureau géant du Concepteur
+  off = 0;
+  const arenaC = { left: at(4, 6) * T, right: at(4, 30) * T };
+  const bossC = makeBoss('pdg', arenaC); bossC.concepteur = true; bossC.tower = true; bossC.health = 5; bossC.maxHealth = 5;
+  bossC.x = arenaC.right - 190;
+  coinRow(at(4, 10), at(4, 12), 3.2);
+  const flagPole = new FlagPole(at(4, 44) * T, GROUND_Y - 8 * T, GROUND_Y);
+
+  return {
+    levelWidth: WIDTH * T, groundY: GROUND_Y, blocks, pipes: [], coins, enemies, fireTraps, boss, flagPole,
+    springs: [], mud: [], rainZones: [], birds: [], balloons: [], holes: [],
+    backgroundElements: [], castleX: -9999, levelNumber: 'pdg', arena, rockSkin: 'cone',
+    hazards, keys, floors, elevators, winds, bossC, arenaC,
+  };
+}
+
 /** Niveau 15 — Le bureau du PDG : le méga boss final, dans une salle courte. */
 export function generateWorldCeo() {
   return buildThemedLevel({
@@ -1199,7 +1318,7 @@ export const LEVEL_DEFS = {
   pdg: {
     id: 'pdg', icon: '🗼', name: 'La Tour du Concepteur', look: 'executive', generate: generateWorldCeo, flagRule: null, tower: true, noTimer: true,
     singleJump: false, crossFire: false, resetLives: true,
-    announce: '🗼 LA TOUR DU CONCEPTEUR : 5 SALLES, 5 CLÉS USB',
+    announce: '🗼 LA TOUR DU CONCEPTEUR : 5 ÉTAGES, 4 CLÉS USB',
     announceTime: 4, announceBig: true,
     thirdStar: { type: 'noDeath', label: 'Finir sans perdre une vie' },
   },
@@ -1332,7 +1451,11 @@ export function stretchLevel(L, id) {
     const cols = new Set(L.blocks.filter((b) => b.type === BlockType.GROUND).map((b) => Math.round(b.x / T)));
     const solidKinds = new Set([BlockType.BRICK, BlockType.MYSTERY_ACTIVE, BlockType.MYSTERY_EMPTY]);
     // pas de cubes au-dessus d'un obstacle au sol (tuyau, banc, chaussure, animal, rocher) : on ne pourrait plus sauter par-dessus
-    const busy = (tx) => nonGround.some((b) => Math.round(b.x / T) === tx && (!solidKinds.has(b.type) || (b.y <= GROUND_Y - 2 * T && b.y >= GROUND_Y - 6 * T)));
+    // (un banc fait 2 cases de large : on bloque toutes les cases qu'il couvre, pas seulement la première)
+    const busy = (tx) => nonGround.some((b) => {
+      const c0 = Math.floor(b.x / T), c1 = Math.max(c0, Math.ceil((b.x + b.width) / T) - 1);
+      return tx >= c0 && tx <= c1 && (!solidKinds.has(b.type) || (b.y <= GROUND_Y - 2 * T && b.y >= GROUND_Y - 6 * T));
+    });
     const springsMud = [...(L.springs || []), ...(L.mud || []), ...(L.poles || []), ...(L.sharks || [])];
     let bid = 900000; let n = 0;
     for (let tx = 12; tx < L.arena.left / T - 12; tx += 6) {
@@ -1402,6 +1525,12 @@ LEVEL_DEFS.rue.post = (L) => {
     L.blocks.push(new Block({ id: 950000 + i * 10, x: (pick - 3) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
     L.blocks.push(new Block({ id: 950001 + i * 10, x: (pick - 2) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
     L.blocks.push(new Block({ id: 950002 + i * 10, x: (pick - 1) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.BRICK, coinsRemaining: 0 }));
+    // plus de banc sous la plateforme : on ne pouvait plus sauter dessous pour casser les briques (ni la pièce du banc, prise dans le cube)
+    const px0 = (pick - 3) * T - 4, px1 = pick * T + 4;
+    for (const bn of L.blocks.filter((b) => b.type === BlockType.BENCH && b.x < px1 && b.x + b.width > px0)) {
+      L.blocks = L.blocks.filter((b) => b !== bn);
+      L.coins = L.coins.filter((c) => !(c.x >= bn.x && c.x <= bn.x + bn.width && c.y >= bn.y - 70 && c.y <= bn.y));
+    }
     return { id: i + 1, x: pick * T + 20, green: false, done: false };
   });
   return L;
@@ -1599,7 +1728,9 @@ LEVEL_DEFS.hopital.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le 
 LEVEL_DEFS.bureau.thirdStar = { type: 'codeErr', value: 0, label: 'Trouver le code sans aucune erreur' };
 LEVEL_DEFS.pdg.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le Concepteur sans être touché' };
 // Part d'objets à ramasser pour la 2e étoile (100 % pour les bougies et les vaches)
-LEVEL_DEFS.cimetiere.pigRatio = 1; LEVEL_DEFS.vaches.pigRatio = 1; LEVEL_DEFS.espace.pigRatio = 0.6;
+// Seuil de l'étoile « objets » (part des vrais objets : pièces + blocs à pièce). Plus bas là où le chrono presse.
+LEVEL_DEFS.cimetiere.pigRatio = 0.7; LEVEL_DEFS.vaches.pigRatio = 0.7; LEVEL_DEFS.espace.pigRatio = 0.6;
+LEVEL_DEFS.prairie.pigRatio = 0.55; LEVEL_DEFS.plage.pigRatio = 0.55; LEVEL_DEFS.parc.pigRatio = 0.55;
 
 // Vaches : rondins qui roulent, chargent un ennemi, rebondissent puis s'arrêtent au premier obstacle (v2.21)
 LEVEL_DEFS.vaches.post = (L) => {
@@ -1631,35 +1762,6 @@ addDrops('parc', 'box', 22, 30);
 addDrops('soins', 'box', 24, 30);
 addDrops('hopital', 'box', 24, 28);
 addDrops('bureau', 'box', 22, 26);
-addDrops('pdg', 'box', 16, 24);
-
-// La Tour du Concepteur : 5 salles-rappel, 5 clés USB, 2 points de passage (début des salles 4 et 5), pas de chrono
-(function towerPost() {
-  const def = LEVEL_DEFS.pdg; const prev = def.post;
-  def.post = (L) => {
-    const out = prev ? prev(L) : L; const T = TILE_SIZE;
-    const lim = Math.floor(out.arena.left / T) - 12; const n = 5; const span = (lim - 6) / n;
-    const names = ['HALL NÉON', 'GRAVITÉ FAIBLE', 'SALLE DES SERVEURS', 'NUAGES DE DONNÉES', 'SÉCURITÉ'];
-    out.rooms = names.map((name, i) => ({ name, from: Math.round(6 + i * span), to: i === n - 1 ? Math.floor(out.arena.left / T) : Math.round(6 + (i + 1) * span) }));
-    out.rooms[0].from = 0;
-    out.keys = out.rooms.map((r, i) => ({ id: i + 1, x: (r.from + (r.to - r.from) * 0.62) * T, y: GROUND_Y - (i === 1 ? 190 : i === 3 ? 170 : 90), got: false }));
-    // salle 3 : colonnes de surchauffe
-    out.fireTraps = out.fireTraps || [];
-    const r3 = out.rooms[2]; let fid = 700;
-    for (let t = r3.from + 5; t < r3.to - 3; t += 6) out.fireTraps.push(new FireTrap({ id: fid++, x: t * T, y: GROUND_Y, width: T, geyserHeight: GROUND_Y + 20, column: true }));
-    // salle 4 : plateformes-nuages qui s'effacent, avec des lingots
-    const r4 = out.rooms[3]; let cid = 71000;
-    const rockT = out.blocks.filter((b) => b.type === BlockType.ROCK || b.type === BlockType.BRICK || b.type === BlockType.MYSTERY_ACTIVE).map((b) => b.x / T);
-    for (let t = r4.from + 4; t < r4.to - 4; t += 7) {
-      if (rockT.some((x) => x > t - 4 && x < t + 7)) continue; // jamais à côté d'un rocher ou d'un bloc : on bloquerait les sauts
-      for (let i = 0; i < 3; i++) out.blocks.push(new Block({ id: cid++, x: (t + i) * T, y: GROUND_Y - 3 * T, width: T, height: T, type: BlockType.CLOUD, fade: true, coinsRemaining: 0 }));
-    }
-    // salle 5 : lasers supplémentaires
-    out.hazards = out.hazards || []; const r5 = out.rooms[4]; let hid = 800;
-    for (let t = r5.from + 6; t < r5.to - 4; t += 8) out.hazards.push({ id: hid++, kind: 'laser', x: t * T, w: 2 * T });
-    return out;
-  };
-})();
 
 // Plus de volatiles dans les mondes 11 à 15 : deux hauteurs (bas : à enjamber en sautant, haut : à éviter) (v2.21)
 function addFlyers(id, skin, tiles) {
@@ -1675,4 +1777,12 @@ addFlyers('parc', 'balloon', [30, 52, 75, 100, 125]);
 addFlyers('soins', 'steamcloud', [34, 58, 84, 110, 132]);
 addFlyers('hopital', 'microbe', [28, 50, 72, 96, 120, 140]);
 addFlyers('bureau', 'camera', [34, 60, 90, 118, 138]);
-addFlyers('pdg', 'camera', [48, 74, 100, 124, 138]);
+
+// La Tour (v2.25) : niveau construit à la main (5 étages), sans allongement automatique ni ajouts de post-traitement
+LEVEL_DEFS.pdg.noStretch = true;
+LEVEL_DEFS.pdg.post = null;
+LEVEL_DEFS.pdg.rawGenerate = generateTower;
+LEVEL_DEFS.pdg.generate = () => generateTower();
+LEVEL_DEFS.pdg.thirdStar = { type: 'bossClean', value: 0, label: 'Battre l\'IA et le Concepteur sans être touché' };
+// La Tour : plus d'objet caché (on ne peut pas revenir à un étage déjà quitté, il aurait pu bloquer la porte finale)
+delete LEVEL_DEFS.pdg.hidden;

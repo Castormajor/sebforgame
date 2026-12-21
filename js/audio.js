@@ -358,8 +358,59 @@ function genSplash() {
   return buf;
 }
 
+
+// ---- la tour : ascenseur (authentification, moteur qui monte, ding), rire du Concepteur, vitre brisée
+function genElevator() {
+  const n = Math.trunc(SAMPLE_RATE * 5.0);
+  const buf = new Int16Array(n);
+  let ph = 0; let ph2 = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE; let v = 0;
+    if (t < 0.18 || (t > 0.30 && t < 0.48)) v += Math.sin(TAU * 1320 * t) * 0.5;               // deux bips : authentification
+    else if (t > 0.70 && t < 1.25) { const e = 1 - (t - 0.70) / 0.55; v += (Math.sin(TAU * 880 * t) + Math.sin(TAU * 1320 * t)) * 0.28 * e; } // accès autorisé
+    if (t > 1.4 && t < 4.3) {                                                                      // le moteur monte
+      const u = (t - 1.4) / 2.9; const env = Math.min(1, u / 0.15, (1 - u) / 0.15);
+      ph += (TAU * (70 + 60 * u)) / SAMPLE_RATE; ph2 += (TAU * (140 + 110 * u)) / SAMPLE_RATE;
+      v += (Math.sin(ph) * 0.5 + (Math.sin(ph2) > 0 ? 0.12 : -0.12) + (rnd() * 2 - 1) * 0.05) * env * 0.6;
+    }
+    if (t > 4.35) { const e = Math.exp(-(t - 4.35) * 5); v += Math.sin(TAU * 1046.5 * t) * 0.5 * e + Math.sin(TAU * 1568 * t) * 0.2 * e; } // ding
+    buf[i] = toInt16(v * 18000);
+  }
+  return buf;
+}
+
+function genLaugh() {
+  const n = Math.trunc(SAMPLE_RATE * 1.1);
+  const buf = new Int16Array(n);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE; const k = Math.floor(t / 0.2); const u = (t % 0.2) / 0.2;
+    const on = k < 5 && u < 0.7;
+    const f = 230 - k * 22 + Math.sin(t * 40) * 14;
+    phase += (TAU * f) / SAMPLE_RATE;
+    const raw = Math.sin(phase) + 0.45 * Math.sin(phase * 2) + 0.2 * (rnd() * 2 - 1);
+    buf[i] = on ? toInt16(raw * (1 - u / 0.7 * 0.6) * 15000) : 0;
+  }
+  return buf;
+}
+
+function genGlass() {
+  const n = Math.trunc(SAMPLE_RATE * 0.7);
+  const buf = new Int16Array(n);
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE; const noise = rnd() * 2 - 1;
+    const hp = noise - prev * 0.9; prev = noise;                                                  // bruit aigu
+    const env = t < 0.04 ? t / 0.04 : Math.exp(-(t - 0.04) * 7);
+    const tinkle = (Math.sin(TAU * 3200 * t) + Math.sin(TAU * 4100 * t)) * 0.12 * Math.exp(-((t * 9) % 1) * 4) * (t > 0.1 ? 1 : 0);
+    buf[i] = toInt16((hp * env * 0.9 + tinkle) * 19000);
+  }
+  return buf;
+}
+
 const GENERATORS = {
   jump: genJump, coin: genCoin, stomp: genStomp, bump: genBump, hurt: genHurt, gameOver: genGameOver,
+  elevator: genElevator, laugh: genLaugh, glass: genGlass,
   victory: genVictory, oink: genOink, warp: genWarp, flame: genFlameWhoosh, bossHit: genBossHit,
   bossDefeated: genBossDefeated, fart: genFart, rage: genRage, debris: genDebris, pigSqueak: genPigSqueak, honk: genHonk, crash: genCrash, meow: genMeow, bark: genBark, splash: genSplash,
 };
@@ -579,6 +630,9 @@ export class RetroAudio {
   playVictory() { this._play('victory'); }
   playOink() { this._play('oink'); }
   playWarp() { this._play('warp'); }
+  playElevator() { this._play('elevator'); }
+  playLaugh() { this._play('laugh'); }
+  playGlass() { this._play('glass'); }
   playFlameWhoosh() { this._play('flame'); }
   playBossHit() { this._play('bossHit'); }
   playBossDefeated() { this._play('bossDefeated'); }

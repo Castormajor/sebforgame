@@ -95,6 +95,7 @@
 
     <!-- ================= JEU ================= -->
     <section id="game" class="screen" hidden>
+      <div id="hud-obj" class="objbadge" role="status" aria-live="polite" hidden></div>
       <header id="hud">
         <div class="pill hud-left" id="hud-left">
           <span class="lvl" id="hud-level">NIV. 1</span>
@@ -146,6 +147,7 @@
         <div class="dialog">
           <h2 id="pause-title" class="dlg-title">PAUSE</h2>
           <p class="dlg-sub">Le jeu est arrêté.</p>
+          <p id="pause-obj" class="dlg-note" hidden></p>
           <div class="dlg-actions">
             <button id="pause-resume" class="btn primary" type="button">▶ REPRENDRE</button>
             <p class="app-version"></p>
@@ -229,7 +231,7 @@
       <h2 id="stars-title" class="dlg-title">Tes étoiles</h2>
       <p id="stars-sub" class="dlg-sub"></p>
       <div id="stars-grid" class="stars-grid"></div>
-      <div class="dlg-actions"><button id="stars-menu" class="btn ghost" type="button" hidden>REVENIR AUX MONDES</button><button id="stars-close" class="btn primary" type="button">FERMER</button></div>
+      <div class="dlg-actions"><button id="stars-menu" class="btn ghost" type="button" hidden>REVENIR AUX MONDES</button><button id="stars-verify" class="btn ghost" type="button" hidden>VÉRIFIER UN BON</button><button id="stars-close" class="btn primary" type="button">FERMER</button></div>
     </div>
   </div>
 

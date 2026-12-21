@@ -117,6 +117,7 @@ export class FireTrap {
     this.cycleOffset = o.cycleOffset ?? 0;
     this.isAlwaysActive = o.isAlwaysActive ?? false;
     this.column = o.column ?? false;
+    this.skin = o.skin || null; // 'arc' : arc électrique (salle des serveurs)
     this.colPhase = FireTrapPhase.INACTIVE;
     this.colT = 0;
     this.wait = 1.5 + Math.random() * 2.5 + (o.id % 3) * 0.5;
@@ -306,6 +307,7 @@ export class Player {
   }
   bounds() { return rect(this.x, this.y, this.x + this.width, this.y + this.height); }
   reset(startX = 80, startY = 300) {
+    this.doorAlpha = 1;
     this.x = startX;
     this.y = startY;
     this.vx = 0;
