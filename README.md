@@ -1,3 +1,7 @@
+## v2.25.4
+
+- **Mode enfant : porte de fin libre.** Il n'y a plus qu'une seule condition pour passer la porte : avoir vaincu le boss. Plus de pièces à réunir, de mission, d'objet caché, d'interrupteur ni de clavier à code. Le mode normal ne change pas.
+
 ## v2.25.3
 
 - **Vortex : fin de l'écran blanc.** Après la prise du vortex, le flash blanc ne s'éteignait jamais et couvrait le jeu, dans ce monde puis dans le suivant. Il se décompte maintenant à chaque image et repart à zéro à chaque monde.

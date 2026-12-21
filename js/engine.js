@@ -339,7 +339,7 @@ export class GameEngine {
       this.audio.playVictory && this.audio.playVictory();
     }
     // Avertissement : pas assez de pièces à l'approche de l'arène / du drapeau
-    if (this.def.coinGate && !this.coinWarned && this.level.arena && p.x > this.level.arena.left - 900) {
+    if (!this.kid && this.def.coinGate && !this.coinWarned && this.level.arena && p.x > this.level.arena.left - 900) {
       const have = this.coinCount - this.levelStartCoins;
       this.coinWarned = true;
       if (have < this.def.coinGate) {
@@ -3304,6 +3304,10 @@ export class GameEngine {
 
   /** Raison pour laquelle la porte reste fermée (null si tout est rempli). */
   doorRejection(skipBoss = false) {
+    if (this.kid) { // mode enfant : une seule contrainte, avoir vaincu le boss (ni pièces, ni mission, ni objet caché, ni interrupteur)
+      const bossUp = this.level.arena && this.level.boss && this.level.boss.state !== BossPigState.DEFEATED;
+      return bossUp && !skipBoss ? 'Bats d\'abord le boss !' : null;
+    }
     const rule = this.def.flagRule;
     let rejection = null;
     const gate = this.def.coinGate;
@@ -3348,7 +3352,7 @@ export class GameEngine {
       return;
     }
     // Escape game : le clavier à code s'ouvre avant la porte
-    if (this.def.keypad && !this.keypadOk) { this.keypadOpen = true; this.inputDown = false; return; }
+    if (this.def.keypad && !this.keypadOk && !this.kid) { this.keypadOpen = true; this.inputDown = false; return; }
     // La porte s'ouvre, le héros entre
     flag.isTriggered = true;
     this.doorTimer = 0.7;
@@ -3358,7 +3362,7 @@ export class GameEngine {
   }
 
   // ---------------------------------------------------------------- objectifs remplis, flèche vers le boss, vortex
-  hasConditions() { return !!(this.def.mission || this.def.hidden || this.def.coinGate || this.def.flagRule); }
+  hasConditions() { if (this.kid) return false; return !!(this.def.mission || this.def.hidden || this.def.coinGate || this.def.flagRule); }
 
   updateObjectives(dt) {
     const L = this.level; const p = this.player; const T = TILE_SIZE;
