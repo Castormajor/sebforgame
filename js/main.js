@@ -128,15 +128,66 @@ $('#menu-kid').addEventListener('click', toggleKid);
 $('#btn-kid').addEventListener('click', toggleKid);
 
 // ------------------------------------------------------------------ pause
+/** Récapitulatif affiché en pause : monde, étoiles avec leur état, missions, objet caché. Mode enfant : seulement le boss. */
+function pauseRecap(e) {
+  const info = levelInfo(e.currentLevel);
+  const ok = (b) => (b ? '✅' : '⬜');
+  const row = (icon, text) => `<li>${icon} ${text}</li>`;
+  const L = e.level; const d = e.def;
+  const bossDown = !(L.arena && L.boss) || L.boss.state === 'DEFEATED';
+  const head = `<div class="rc-title">Monde ${info ? info.n : ''} · ${info ? info.name : ''}</div>`;
+  if (e.kid) {
+    const miss = d.mission ? row(ok(e.missionCount >= d.mission.need), `${d.mission.icon || '🎯'} ${d.mission.name} : ${Math.min(e.missionCount, d.mission.need)}/${d.mission.need} (facultatif)`) : '';
+    return `${head}<ul class="rc-list">${row(ok(bossDown), 'Vaincre le boss pour ouvrir la porte')}${miss}</ul>`;
+  }
+  const tower = !!d.tower;
+  // les 3 étoiles
+  const t3 = info && info.thirdStar; const st = e.lvlStats;
+  let third = '';
+  if (t3) {
+    let state = ''; let good = true;
+    switch (t3.type) {
+      case 'time': good = e.levelTime <= t3.value; state = `${formatTime(e.levelTime)} sur ${formatTime(t3.value)}`; break;
+      case 'noDeath': good = st.deaths === 0; state = good ? 'aucune vie perdue' : 'raté'; break;
+      case 'stomps': good = true; state = `${st.stomps}/${t3.value}`; if (st.stomps >= t3.value) state += ' ✔'; break;
+      case 'bossClean': good = st.bossHits === 0; state = good ? 'aucun coup reçu' : 'raté'; break;
+      case 'flame': good = st.flame === 0; state = good ? 'aucune flamme touchée' : 'raté'; break;
+      case 'slip': good = st.slip === 0; state = good ? 'aucune glissade' : 'raté'; break;
+      case 'codeErr': good = st.codeErr === 0; state = good ? 'aucune erreur' : 'raté'; break;
+      default: break;
+    }
+    const done = t3.type === 'stomps' && st.stomps >= t3.value;
+    third = row(done ? '✅' : (good ? '⬜' : '❌'), `3. ${t3.label} : ${state}`);
+  }
+  const stars = [
+    row('⬜', tower ? `1. Battre le Concepteur (15 € à gagner)` : '1. Finir le niveau'),
+    row(ok(e.objReached()), `2. Ramasser ${e.objGoalPercent()} % des objets : ${e.objPercent()} % (${st.objects}/${e.levelTotalPigs})`),
+    third,
+  ].join('');
+  // ce qu'il faut pour ouvrir la porte
+  const need = [];
+  if (tower) {
+    need.push(row(ok(e.keysGot() >= 4), `🔑 Clés USB : ${e.keysGot()}/4`));
+    need.push(row(ok(bossDown), "Battre l'IA, puis le Concepteur"));
+  } else {
+    if (d.coinGate) { const have = Math.max(0, e.coinCount - e.levelStartCoins); need.push(row(ok(have >= d.coinGate), `${d.icon || '🪙'} ${d.coinName || 'pièces'} : ${Math.min(have, d.coinGate)}/${d.coinGate}`)); }
+    if (d.mission) need.push(row(ok(e.missionCount >= d.mission.need), `${d.mission.icon || '🎯'} ${d.mission.name} : ${Math.min(e.missionCount, d.mission.need)}/${d.mission.need}`));
+    if (d.hidden) need.push(row(ok(e.hiddenFound), `${d.hidden.icon} ${d.hidden.name} : ${e.hiddenFound ? 'trouvé' : 'à trouver (dans une brique)'}`));
+    if (d.flagRule === 'switch') need.push(row(ok(L.switchBox && L.switchBox.activated), L.rave ? 'Retrouver la sono cachée' : "Enclencher l'armoire électrique"));
+    if (d.keypad) need.push(row(ok(e.keypadOk), 'Trouver le code et le saisir à la porte'));
+    if (L.arena && L.boss) need.push(row(ok(bossDown), 'Vaincre le boss'));
+  }
+  return `${head}<div class="rc-sub">Étoiles</div><ul class="rc-list">${stars}</ul><div class="rc-sub">Pour ouvrir la porte</div><ul class="rc-list">${need.join('')}</ul>`;
+}
+
 function setPaused(on) {
   if (!running || (on && engine && engine.status !== GameStatus.PLAYING)) return;
   paused = on;
   $('#dlg-pause').hidden = !on;
   if (on && engine) {
     const po = $('#pause-obj');
-    const show = !engine.kid && engine.levelTotalPigs > 0;
-    po.hidden = !show;
-    if (show) po.textContent = `Objets : ${engine.objPercent()} % (objectif ${engine.objGoalPercent()} %) · ${engine.lvlStats.objects}/${engine.levelTotalPigs}${engine.objReached() ? ' ✅' : ''}`;
+    po.hidden = false;
+    try { po.innerHTML = pauseRecap(engine); } catch (err) { po.hidden = true; }
   }
   $('#btn-pause').textContent = on ? '▶' : '⏸';
   releaseAllInputs();

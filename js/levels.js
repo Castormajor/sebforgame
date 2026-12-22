@@ -1729,7 +1729,7 @@ LEVEL_DEFS.bureau.thirdStar = { type: 'codeErr', value: 0, label: 'Trouver le co
 LEVEL_DEFS.pdg.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le Concepteur sans être touché' };
 // Part d'objets à ramasser pour la 2e étoile (100 % pour les bougies et les vaches)
 // Seuil de l'étoile « objets » (part des vrais objets : pièces + blocs à pièce). Plus bas là où le chrono presse.
-LEVEL_DEFS.cimetiere.pigRatio = 0.7; LEVEL_DEFS.vaches.pigRatio = 0.7; LEVEL_DEFS.espace.pigRatio = 0.6;
+// Étoile « objets » : 75 % partout, sauf 55 % dans les trois mondes dont la 3e étoile est un chrono (prairie, plage, parc)
 LEVEL_DEFS.prairie.pigRatio = 0.55; LEVEL_DEFS.plage.pigRatio = 0.55; LEVEL_DEFS.parc.pigRatio = 0.55;
 
 // Vaches : rondins qui roulent, chargent un ennemi, rebondissent puis s'arrêtent au premier obstacle (v2.21)

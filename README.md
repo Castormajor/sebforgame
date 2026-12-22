@@ -1,3 +1,13 @@
+## v2.26.0
+
+- **Objets à ramasser** : 75 % pour tous les mondes, 55 % pour la prairie, la plage et le parc (ceux dont la 3e étoile est un chrono). Les objets restent tous atteignables (contrôle de portée fait sur chaque monde).
+- **Lanterne de la prairie** : le message dit ce qu'il reste à faire (objet caché, boss) au lieu de « fonce au drapeau ».
+- **Mode enfant** : les clés USB de la tour ne bloquent plus l'ascenseur, et l'annonce de début de monde ne parle plus de conditions.
+- **Musique** : elle accélère jusqu'à +25 % pendant les 30 dernières secondes du chrono de 4 minutes. Pas de changement pour la musique du boss ni en mode enfant.
+- **Pièges qui tournent en boucle** : les rayons tracteurs des vaches sont silencieux, avec un petit son doux quand ils t'attrapent. Les flammes et vapeurs ne s'entendent que de près.
+- **Pause** : récapitulatif du monde, des 3 étoiles avec leur état, des conditions pour ouvrir la porte et de l'objet caché. En mode enfant : seulement « Vaincre le boss ».
+- **Concepteur** : assis sur une vraie chaise de bureau à roulettes, il fonce en roulant vers toi (attaque principale). Les textes ne s'affichent plus à l'envers, y compris le « $ » du PDG.
+
 ## v2.25.4
 
 - **Mode enfant : porte de fin libre.** Il n'y a plus qu'une seule condition pour passer la porte : avoir vaincu le boss. Plus de pièces à réunir, de mission, d'objet caché, d'interrupteur ni de clavier à code. Le mode normal ne change pas.

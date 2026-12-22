@@ -72,6 +72,20 @@ function genBump() {
   return buf;
 }
 
+/** Petit « whoup » doux quand un rayon tracteur attrape le joueur (volontairement discret). */
+function genLift() {
+  const n = Math.trunc(SAMPLE_RATE * 0.32);
+  const buf = new Int16Array(n);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i / n;
+    phase += (TAU * (260 + 380 * p)) / SAMPLE_RATE;
+    const env = Math.sin(Math.PI * Math.min(1, p * 1.15)) ** 1.5;
+    buf[i] = toInt16(Math.sin(phase) * env * 5200);
+  }
+  return buf;
+}
+
 function genHurt() {
   const n = Math.trunc(SAMPLE_RATE * 0.28);
   const buf = new Int16Array(n);
@@ -411,7 +425,7 @@ function genGlass() {
 const GENERATORS = {
   jump: genJump, coin: genCoin, stomp: genStomp, bump: genBump, hurt: genHurt, gameOver: genGameOver,
   elevator: genElevator, laugh: genLaugh, glass: genGlass,
-  victory: genVictory, oink: genOink, warp: genWarp, flame: genFlameWhoosh, bossHit: genBossHit,
+  victory: genVictory, oink: genOink, warp: genWarp, lift: genLift, flame: genFlameWhoosh, bossHit: genBossHit,
   bossDefeated: genBossDefeated, fart: genFart, rage: genRage, debris: genDebris, pigSqueak: genPigSqueak, honk: genHonk, crash: genCrash, meow: genMeow, bark: genBark, splash: genSplash,
 };
 
@@ -505,6 +519,16 @@ export class RetroAudio {
     if (this.bgmWanted) { this._stopBgmSource(); if (!this._muted) this._startBgmSource(); }
   }
 
+  /** Accélère la musique du monde (1 = normal, 1.25 = +25 %). Sans effet sur la musique du boss. */
+  setTempo(mult) {
+    this.tempo = Math.max(1, Math.min(1.3, mult || 1));
+    if (!this.bgmSource || !this.ctx) return;
+    try {
+      const target = this.scene === 'boss' ? 1 : this.tempo;
+      this.bgmSource.playbackRate.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+    } catch { /* ignore */ }
+  }
+
   startBgm() {
     this.bgmWanted = true;
     if (this._muted) return;
@@ -512,6 +536,7 @@ export class RetroAudio {
   }
 
   stopBgm() {
+    this.tempo = 1;
     this.bgmWanted = false;
     this._stopBgmSource();
   }
@@ -530,6 +555,7 @@ export class RetroAudio {
       const src = this.ctx.createBufferSource();
       src.buffer = this.bgmBuffers[id];
       src.loop = true;
+      src.playbackRate.value = this.scene === 'boss' ? 1 : (this.tempo || 1); // la musique du boss ne change jamais de vitesse
       src.connect(this.bgmGain);
       src.start();
       this.bgmSource = src;
@@ -630,6 +656,7 @@ export class RetroAudio {
   playVictory() { this._play('victory'); }
   playOink() { this._play('oink'); }
   playWarp() { this._play('warp'); }
+  playLift() { this._play('lift'); }
   playElevator() { this._play('elevator'); }
   playLaugh() { this._play('laugh'); }
   playGlass() { this._play('glass'); }

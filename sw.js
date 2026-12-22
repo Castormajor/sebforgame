@@ -7,7 +7,7 @@
  * ⚠️ À CHAQUE MISE À JOUR du jeu : incrémente VERSION ci-dessous. Les joueurs déjà installés
  * verront alors « Nouvelle version prête » et rechargeront en un tap.
  */
-const VERSION = 'v2.25.4';
+const VERSION = 'v2.26.0';
 const CACHE = `sebgame-${VERSION}`;
 
 const PRECACHE = [

@@ -14,7 +14,7 @@ export const LEVELS = LEVEL_ORDER.map((id, i) => ({
 export const TEASERS = [
 ].map((t, i) => ({ ...t, n: LEVELS.length + i + 1 }));
 
-export const PIG_RATIO = 0.7;
+export const PIG_RATIO = 0.75;
 export const levelInfo = (id) => LEVELS.find((l) => l.id === id) || null;
 
 export function starLabels(n) {

@@ -82,6 +82,11 @@ function text(str, x, y, col, size, align = 'left') {
   c.textBaseline = 'top';
   c.textAlign = align;
   c.fillStyle = col;
+  const m = c.getTransform();
+  if (m.a * m.d - m.b * m.c < 0) { // dessin retourné (personnage tourné vers la droite) : le texte reste lisible, jamais en miroir
+    c.save(); c.translate(x, y); c.scale(-1, 1); c.fillText(str, 0, 0); c.restore();
+    return;
+  }
   c.fillText(str, x, y);
 }
 
@@ -4294,18 +4299,45 @@ function drawConcepteur(boss, rx, ry, w, h) {
     if (st === 'REST') text('💤', cx + 40, ry - 6, '#FFFFFF', 22, 'center');
     return;
   }
-  // phase 2 : Seb géant. Il fait ses tics : mot annoncé environ une seconde avant.
+  // Seb géant, assis sur une vraie chaise de bureau à roulettes. Dessiné tourné vers la gauche (le dessin du boss se retourne tout seul).
   const seb = HEROES.find((x) => x.id === 'SEB') || HEROES[0];
-  const warn = st === 'TICWARN'; const rest = st === 'REST';
+  const warn = st === 'TICWARN'; const rest = st === 'REST'; const charge = st === 'TIC_CHARGE';
   if (boss.alpha !== undefined) c.globalAlpha = Math.max(0.15, boss.alpha);
-  glow(cx, ry + h * 0.5, 120, warn ? '#FF5252' : '#B388FF', warn ? 0.6 : 0.3);
-  c.save();
-  if (!boss.isFacingLeft) { c.translate(cx, 0); c.scale(-1, 1); c.translate(-cx, 0); }
+  glow(cx, ry + h * 0.5, 120, warn || charge ? '#FF5252' : '#B388FF', warn || charge ? 0.6 : 0.3);
+  const floor = ry + h; const S = ry + 124; // S = dessus du siège
   const jig = warn ? Math.sin(t * 60) * 3 : 0;
-  // chaise de bureau à roulettes sous le Concepteur
-  fillRR('#263238', rx + w * 0.55, ry + h * 0.35, 24, h * 0.5, 8); line('#455A64', cx, ry + h - 22, cx, ry + h - 8, 7);
-  for (const dx of [-34, -17, 0, 17, 34]) { line('#455A64', cx, ry + h - 10, cx + dx, ry + h - 3, 4); circ('#111111', 4, cx + dx, ry + h - 2); }
-  drawCartoonHero(seb, rx - 6 + jig, ry - 12, w + 12, h - 6, { walk: rest ? 0 : t * 4, airborne: false, vy: 0, sleeping: rest, rage: warn, pColor: seb.primary, sColor: seb.secondary });
+  const spin = charge ? t * 32 : (st === 'WALK' || st === 'INTRO') ? t * 9 : 0;
+  c.save();
+  if (charge) { c.translate(cx, floor); c.rotate(-0.07); c.translate(-cx, -floor); } // il se penche en avant en fonçant
+  if (rest) { c.translate(cx, floor); c.rotate(0.05); c.translate(-cx, -floor); }
+  if (charge) { // traînée de vitesse derrière lui
+    c.globalAlpha = 0.5;
+    for (let i = 0; i < 4; i++) line('#FFFFFF', cx + 62 + i * 8, ry + 40 + i * 34, cx + 150 + i * 14, ry + 40 + i * 34, 3);
+    c.globalAlpha = 1;
+  }
+  // dossier haut
+  fillRR('#37474F', cx + 14, S - 124, 26, 132, 10); strokeRR('#1C2A31', cx + 14, S - 124, 26, 132, 10, 3);
+  fillRR('#455A64', cx + 10, S - 140, 34, 22, 9);
+  // pied à gaz et étoile à 5 roulettes
+  line('#546E7A', cx, floor - 16, cx, S + 22, 11);
+  for (const dx of [-52, -26, 0, 26, 52]) {
+    line('#455A64', cx, floor - 16, cx + dx, floor - 7, 6);
+    circ('#111111', 8, cx + dx, floor - 6); circ('#78909C', 3, cx + dx, floor - 6);
+    line('#CFD8DC', cx + dx, floor - 6, cx + dx + Math.cos(spin + dx) * 6, floor - 6 + Math.sin(spin + dx) * 6, 2);
+  }
+  // Seb : le haut du corps seulement (les jambes sont dessinées à part, pliées sur le siège)
+  c.save();
+  c.beginPath(); c.rect(rx - 70, ry - 40, w + 140, S - (ry - 40) + 6); c.clip();
+  c.translate(cx, 0); c.scale(-1, 1); c.translate(-cx, 0); // le dessin du héros regarde vers la droite
+  drawCartoonHero(seb, cx - 50 + jig, ry + 16, 100, 150, { walk: 0, airborne: false, vy: 0, sleeping: rest, rage: warn || charge, pColor: seb.primary, sColor: seb.secondary });
+  c.restore();
+  // cuisses sur le siège, jambes qui pendent, chaussure
+  line(seb.secondary, cx + 6, S - 8, cx - 54, S - 6, 17); circ(seb.secondary, 9, cx - 54, S - 6);
+  line(seb.secondary, cx - 54, S - 4, cx - 60, S + 40, 15);
+  fillRR('#212121', cx - 80, S + 36, 32, 13, 6);
+  // siège rembourré et accoudoir
+  fillRR('#263238', cx - 50, S, 100, 22, 11); line('#455A64', cx - 38, S + 5, cx + 36, S + 5, 3);
+  line('#455A64', cx + 14, S - 26, cx + 14, S + 2, 6); fillRR('#546E7A', cx - 24, S - 30, 46, 9, 4);
   c.restore();
   c.globalAlpha = 1;
   if (boss.ticWord) { // le mot du tic, bien lisible

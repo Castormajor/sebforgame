@@ -190,7 +190,8 @@ export class GameEngine {
     // Les vies et les cœurs sont conservés d'un niveau à l'autre (voir completeLevel / passage de drapeau)
     this.levelStartLives = this.lives;
     this.audio.setScene?.(this.currentLevel);
-    if (this.def.announce) {
+    // mode enfant : on n'annonce pas de condition de victoire (la porte ne demande que le boss)
+    if (this.def.announce && !(this.kid && (this.def.coinGate || this.def.mission || this.def.flagRule))) {
       this.levelAnnouncementMessage = this.def.announce;
       this.levelAnnouncementTimer = this.def.announceTime || 3.2;
     }
@@ -201,7 +202,7 @@ export class GameEngine {
     // objectifs, flèche, vortex et voile blanc repartent de zéro à chaque monde (le moteur est réutilisé d'un monde à l'autre)
     this.objAnnounced = false; this.objDelay = 0; this.bossArrow = 0; this.vortexArrow = 0; this.vortexSeen = false;
     this.vortex = null; this.vortexNear = false; this.teleportFx = 0;
-    this.timeLeft = this.timeLimit; this.timeUp = false;
+    this.timeLeft = this.timeLimit; this.timeUp = false; this._tempoSent = 1; this.audio.setTempo?.(1);
     this.levelStartCoins = this.coinCount;
     // les « vrais objets » : pièces + blocs mystère qui donnent une pièce (ni briques, ni écrasements, ni blocs à pouvoir)
     this.levelTotalPigs = this.level.coins.length
@@ -210,7 +211,7 @@ export class GameEngine {
   }
 
   // ---- étoile « objets » : seuil, pourcentage et badge de réussite (pas de condition en mode enfant)
-  objRatio() { return this.def.pigRatio || 0.7; }
+  objRatio() { return this.def.pigRatio || 0.75; }
   objNeed() { return Math.max(1, Math.ceil(this.objRatio() * this.levelTotalPigs)); }
   objPercent() { return this.levelTotalPigs > 0 ? Math.min(100, Math.floor(100 * this.lvlStats.objects / this.levelTotalPigs)) : 0; }
   /** Pourcentage affiché pour l'objectif : jamais au-dessus du pourcentage réellement atteint quand l'étoile est gagnée. */
@@ -319,11 +320,13 @@ export class GameEngine {
     const p = this.player;
     const hero = this.heroId;
     if (this.status === GameStatus.PLAYING && !p.isDead) this.levelTime += safeDt;
-    if (this.teleportFx > 0) this.teleportFx = Math.max(0, this.teleportFx - safeDt); // le flash du vortex : décompté ici, jamais bloqué par un return plus loin
+    if (this.teleportFx > 0) this.teleportFx = Math.max(0, this.teleportFx - safeDt);
+    if (this.liftSoundCd > 0) this.liftSoundCd -= safeDt; // le flash du vortex : décompté ici, jamais bloqué par un return plus loin
     if (this.def.tower && (this.elev || this.refusal || this.winFall)) { this.updateTowerScene(safeDt); return; }
     // Chrono : 4 minutes par monde. Ne repart pas à zéro à la mort, le boss est inclus, la pause le suspend (update n'est pas appelé).
     if (this.timerActive() && this.status === GameStatus.PLAYING && !p.isDead && !p.isWarping) {
       this.timeLeft -= safeDt;
+      this.updateMusicTempo();
       if (this.timeLeft <= 0) {
         this.timeLeft = 0; this.timeUp = true; this.lives = 0; this.hearts = 0;
         this.audio.stopBgm?.(); this.audio.playGameOver?.();
@@ -334,7 +337,7 @@ export class GameEngine {
     // La lanterne s'allume dès que le compte est bon
     if (this.def.coinGate && !this.lanternLit && this.coinCount - this.levelStartCoins >= this.def.coinGate) {
       this.lanternLit = true;
-      this.levelAnnouncementMessage = `★ LA LANTERNE EST PRÊTE : FONCE AU DRAPEAU ! ★`;
+      this.levelAnnouncementMessage = this.lanternMessage();
       this.levelAnnouncementTimer = 3.5;
       this.audio.playVictory && this.audio.playVictory();
     }
@@ -2373,8 +2376,11 @@ export class GameEngine {
               boss.x = clamp(boss.x + dirw * 115 * dt, AL, AR - w); boss.alpha = 1;
               if (boss.state === 'INTRO') { if (t >= 1.8) go('WALK'); break; }
               if (t > (boss.done > 0 ? 0.3 : 0.7)) {
-                const tics = ['TP', 'CHARGE', 'BURST', 'THROW', 'CHARGE', 'GRAV'].filter((x) => x !== boss.lastTic);
+                // La charge sur sa chaise est son attaque principale : environ une fois sur deux, jamais plus de deux de suite
+                let tics = ['CHARGE', 'CHARGE', 'CHARGE', 'CHARGE', 'TP', 'BURST', 'THROW', 'GRAV'];
+                tics = tics.filter((x) => (x === 'CHARGE' ? (boss.chargeRun || 0) < 2 : x !== boss.lastTic));
                 boss.tic = tics[Math.floor(Math.random() * tics.length)]; boss.lastTic = boss.tic;
+                boss.chargeRun = boss.tic === 'CHARGE' ? (boss.chargeRun || 0) + 1 : 0;
                 boss.ticWord = { TP: 'TÉLÉPORTATION !', GRAV: 'GRAVITÉ ×2 !', BURST: 'RAFALE !', THROW: 'ORDINATEURS !', CHARGE: 'IL FONCE !' }[boss.tic];
                 go('TICWARN');
               }
@@ -2807,13 +2813,16 @@ export class GameEngine {
       if (h.phase === undefined) h.phase = 'wait';
       if (h.t <= 0) {
         if (h.phase === 'wait') { h.phase = 'warn'; h.t = 1.0; }
-        else if (h.phase === 'warn') { h.phase = 'on'; h.t = 1.2; this.audio.playFlameWhoosh(); }
+        else if (h.phase === 'warn') { h.phase = 'on'; h.t = 1.2; if (h.kind !== 'beam' && Math.abs(h.x + (h.w ?? 40) / 2 - p.x) < 450) this.audio.playFlameWhoosh(); } // rayon tracteur : silencieux ; autres pièges : seulement à proximité
         else { h.phase = 'wait'; h.t = h.gap ?? 2.6; }
       }
       if (h.phase !== 'on') continue;
       const inside = pcx > h.x && pcx < h.x + h.w;
       if (!inside) continue;
-      if (h.kind === 'beam') { p.vy = Math.min(p.vy, -260); p.isGrounded = false; } // rayon tracteur : soulève, sans mal
+      if (h.kind === 'beam') { // rayon tracteur : un petit son doux quand il t'attrape, pas plus d'une fois par seconde et demie
+        if (!(this.liftSoundCd > 0)) { this.audio.playLift?.(); this.liftSoundCd = 1.5; }
+        p.vy = Math.min(p.vy, -260); p.isGrounded = false;
+      } // rayon tracteur : soulève, sans mal
       else if (p.invincibilityTimer <= 0 && (h.kind !== 'door' || foot > GROUND_Y - 70)) this.takeHeartDamage(); // laser, pierre chaude, porte
     }
   }
@@ -3044,7 +3053,7 @@ export class GameEngine {
   /** Pourquoi l'ascenseur de l'étage f reste fermé (null = prêt). */
   elevatorRejection(f) {
     const L = this.level;
-    if (!L.keys.find((k) => k.floor === f)?.got) return `Ascenseur verrouillé : trouve la clé USB de l'étage (${this.keysGot()}/4)`;
+    if (!this.kid && !L.keys.find((k) => k.floor === f)?.got) return `Ascenseur verrouillé : trouve la clé USB de l'étage (${this.keysGot()}/4)`;
     if (f === 3 && L.boss.state !== BossPigState.DEFEATED) return "L'IA bloque l'ascenseur : bats-la d'abord !";
     return null;
   }
@@ -3300,6 +3309,24 @@ export class GameEngine {
       ...this.lvlStats,
       seed: this.seed,
     });
+  }
+
+  /** Musique : jusqu'à +25 % dans les 30 dernières secondes du chrono de 4 minutes (jamais pour le boss, ni en mode enfant). */
+  updateMusicTempo() {
+    const left = this.timeLeft;
+    const mult = left <= 30 ? 1 + 0.25 * (1 - Math.max(0, left) / 30) : 1;
+    if (Math.abs(mult - (this._tempoSent ?? 1)) > 0.01) { this._tempoSent = mult; this.audio.setTempo?.(mult); }
+  }
+
+  /** Message quand la lanterne s'allume : dit ce qu'il reste à faire avant la porte (plus de « drapeau » : c'est une porte). */
+  lanternMessage() {
+    if (this.kid) return '★ LANTERNE ALLUMÉE ! ★';
+    const left = [];
+    const hd = this.def.hidden;
+    if (hd && !this.hiddenFound) left.push(`${hd.icon} ${hd.name}`);
+    const L = this.level;
+    if (L.arena && L.boss && L.boss.state !== BossPigState.DEFEATED) left.push('le boss');
+    return left.length ? `★ LANTERNE ALLUMÉE ! IL RESTE : ${left.join(' + ')} ★` : '★ LANTERNE ALLUMÉE : FONCE À LA PORTE ! ★';
   }
 
   /** Raison pour laquelle la porte reste fermée (null si tout est rempli). */
