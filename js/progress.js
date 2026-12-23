@@ -99,16 +99,24 @@ export function recordLevel(heroId, stats) {
   const h = p.player;
   const lv = (h.levels[stats.level] ||= { stars: [false, false, false], score: 0 });
   const earned = computeStars(stats);
-  let newStars = 0;
-  // Mode enfant : le niveau compte comme terminé (il ouvre le suivant), mais les étoiles ne sont gagnées qu'en mode normal
-  if (!stats.kid) earned.forEach((on, i) => { if (on && !lv.stars[i]) { lv.stars[i] = true; newStars++; } });
+  const cnt = (arr) => arr.filter(Boolean).length;
+  const prevBest = lv.score; const prevCount = cnt(lv.stars);
+  let newStars = 0; let kept = false; let record = false;
+  if (stats.kid) {
+    // Mode enfant : le monde compte comme terminé (il ouvre le suivant), 0 étoile ; le score ne sert que s'il n'y a aucune étoile sauvegardée
+    if (prevCount === 0 && stats.score > lv.score) { lv.score = stats.score; record = true; }
+  } else {
+    // Les étoiles se jugent partie par partie : on garde la meilleure partie (plus d'étoiles, ou autant d'étoiles et un meilleur score)
+    const n = cnt(earned);
+    if (n > prevCount || (n === prevCount && stats.score > lv.score)) {
+      lv.stars = [earned[0], earned[1], earned[2]]; lv.score = stats.score; kept = true;
+      newStars = Math.max(0, n - prevCount); record = stats.score > prevBest;
+    }
+  }
   const stars = stats.kid ? [...lv.stars] : earned;
-  const prevBest = lv.score;
-  const record = stats.score > lv.score;
-  if (record) lv.score = stats.score;
   if (stats.score > h.best) h.best = stats.score;
   if (!dev) save(p);
-  return { stars, newStars, record, prevBest, kidNoStars: !!stats.kid };
+  return { stars, newStars, record, prevBest, kept, keptStars: [...lv.stars], kidNoStars: !!stats.kid };
 }
 
 /** Enregistre un score même sans niveau fini (game over) pour le record du joueur. */

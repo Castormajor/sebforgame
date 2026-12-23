@@ -1,3 +1,13 @@
+## v2.29.1
+
+Les étoiles se jugent maintenant partie par partie.
+
+- Chaque partie terminée en mode normal donne les étoiles dont les conditions sont remplies dans cette même partie. Pour avoir les 3, il faut tout réussir d'un coup.
+- Le monde garde la meilleure partie : celle qui a le plus d'étoiles, ou à étoiles égales le meilleur score. Le score affiché est celui de cette partie.
+- Les étoiles déjà gagnées restent en place et ne changent que si une partie fait mieux.
+- Mode enfant : toujours 0 étoile. Il débloque le monde suivant, et le score ne compte que si aucune étoile n'est sauvegardée.
+- L'écran de fin indique quand la sauvegarde reste inchangée.
+
 ## v2.29.0
 
 Grosse version de test : les étoiles, la Tour, l'escape game et l'hôpital changent.

@@ -262,7 +262,7 @@ function openStars() {
     g.append(a, b);
     if (lv.n <= 14 && st.some((x) => !x)) { a.classList.add('sg-miss'); }
   }
-  $('#stars-sub').textContent = `${ts.count} étoiles sur 42 dans les 14 premiers mondes (${ts.need} ouvrent la Tour). Elles sont à toi, quel que soit le personnage.`;
+  $('#stars-sub').textContent = `${ts.count} étoiles sur 42 dans les 14 premiers mondes (${ts.need} ouvrent la Tour). Elles viennent de ta meilleure partie de chaque monde, quel que soit le personnage. Les 3 étoiles se gagnent dans une seule partie.`;
   $('#stars-verify').hidden = !isDevMode();
   $('#dlg-stars').hidden = false;
 }
@@ -686,6 +686,7 @@ function showVictory() {
   const bits = [];
   if (res) {
     if (res.r.kidNoStars) bits.push('👶 Mode enfant : les étoiles ne se gagnent qu\'en mode normal');
+    if (!res.r.kidNoStars && !res.r.kept) bits.push(`Partie sauvegardée inchangée : ${res.r.keptStars.filter(Boolean).length} étoile${res.r.keptStars.filter(Boolean).length > 1 ? 's' : ''} déjà gagnée${res.r.keptStars.filter(Boolean).length > 1 ? 's' : ''}`);
     if (res.r.newStars) bits.push(`+${res.r.newStars} étoile${res.r.newStars > 1 ? 's' : ''} gagnée${res.r.newStars > 1 ? 's' : ''}`);
     if (res.r.record && res.r.prevBest) bits.push('nouveau record sur ce niveau !');
     bits.push(`Temps : ${formatTime(res.stats.time)}`);
