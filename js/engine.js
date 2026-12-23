@@ -630,7 +630,15 @@ export class GameEngine {
       case 'star': this.starTimer = this.challenge ? 5 : 8; say('ÉTOILE ! ⭐ invincible', '#FFD600'); break;
       case 'boots': this.bootTimer = this.challenge ? 6 : 10; say('BOTTES ! 🥾 super-saut', '#40C4FF'); break;
       case 'life':
-        if (this.lives < 5) { this.lives++; say('+1 VIE ! ❤️', '#69F0AE'); } else { this.score += 700; say('VIES AU MAX ! +1000', '#69F0AE'); }
+        { // cœurs remplis ET une vie en plus ; tout est déjà au maximum : bonus de score
+          const heal = this.hearts < 5; const gain = this.lives < 5;
+          if (heal) this.hearts = 5;
+          if (gain) this.lives++;
+          if (heal && gain) say('CŒURS PLEINS + 1 VIE ! ❤️', '#69F0AE');
+          else if (gain) say('+1 VIE ! ❤️', '#69F0AE');
+          else if (heal) say('CŒURS PLEINS ! ❤️', '#69F0AE');
+          else { this.score += 700; say('VIES AU MAX ! +1000', '#69F0AE'); }
+        }
         break;
       default: break;
     }

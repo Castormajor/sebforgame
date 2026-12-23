@@ -1,3 +1,13 @@
+## v2.26.2
+
+- **Bonus « vie »** : il remplit maintenant les cœurs (5 sur 5) et donne en plus une vie, jusqu'à 5. Si les cœurs sont pleins, il donne seulement la vie. Si les vies sont déjà à 5, il remplit juste les cœurs. Quand tout est déjà au maximum, il rapporte toujours +1000 points.
+
+## v2.26.1
+
+- **Bannière « ✅ Objets »** : elle se cache au changement de monde. Avant, elle restait figée sur le résultat du monde précédent (par exemple « 69/54 ») jusqu'à l'objectif du monde suivant. Le comptage lui-même était juste.
+- **Compteur en haut à gauche** : il affiche toujours le total du monde en cours, y compris dans les mondes sans mission (nuit, plage, espace, volcan, PDG), où il montrait le cumul depuis le début.
+- **Message de fin de monde** : il nomme le monde terminé (« Monde 3 · La Rue terminé »).
+
 ## v2.26.0
 
 - **Objets à ramasser** : 75 % pour tous les mondes, 55 % pour la prairie, la plage et le parc (ceux dont la 3e étoile est un chrono). Les objets restent tous atteignables (contrôle de portée fait sur chaque monde).

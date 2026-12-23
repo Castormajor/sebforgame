@@ -526,6 +526,7 @@ function updateHud() {
   if (engine.currentLevel !== hud.level) {
     hud.level = engine.currentLevel;
     hud.pigs = -1; hud.obj = '';
+    $('#hud-obj').hidden = true; // la bannière « Objets » du monde précédent ne doit pas rester à l'écran
     el.hudLevel.textContent = `NIV. ${engine.levelNumber}`;
     el.hudLevel.classList.toggle('l2', engine.def.look === 'volcano');
   }
@@ -543,7 +544,7 @@ function updateHud() {
   }
   const ms = engine.def.mission;
   const gate = ms ? ms.need : (engine.def.coinGate || 0);
-  const shownCoins = ms ? engine.missionCount : (gate ? engine.coinCount - engine.levelStartCoins : engine.coinCount);
+  const shownCoins = ms ? engine.missionCount : Math.max(0, engine.coinCount - engine.levelStartCoins); // toujours le compte du monde en cours
   const coinKey = `${shownCoins}/${gate}`;
   if (coinKey !== hud.pigs) {
     hud.pigs = coinKey;
@@ -633,7 +634,7 @@ function onLevelDone(stats) {
   // niveau 1 fini : la partie enchaîne sur le 2, on annonce juste le résultat
   if (stats.level !== LEVELS[LEVELS.length - 1].id) {
     const n = r.stars.filter(Boolean).length;
-    toast(`Niveau ${levelInfo(stats.level).n} terminé : ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${r.newStars ? ` (+${r.newStars})` : ''}${kidMode || !stats.totalPigs ? '' : ` · objets ${objText(stats)}`}`, { duration: 5500 });
+    toast(`Monde ${levelInfo(stats.level).n} · ${levelInfo(stats.level).name} terminé : ${'★'.repeat(n)}${'☆'.repeat(3 - n)}${r.newStars ? ` (+${r.newStars})` : ''}${kidMode || !stats.totalPigs ? '' : ` · objets ${objText(stats)}`}`, { duration: 5500 });
   }
 }
 
