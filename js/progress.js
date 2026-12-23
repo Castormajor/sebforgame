@@ -19,7 +19,7 @@ export const levelInfo = (id) => LEVELS.find((l) => l.id === id) || null;
 
 export function starLabels(n) {
   const l = levelInfo(n);
-  return [l && l.id === 'pdg' ? 'Battre le Concepteur : 15 € à gagner' : 'Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
+  return [l && l.id === 'pdg' ? 'Battre le Concepteur' : 'Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
 }
 
 /** Part des objets à ramasser pour l'étoile « objets » dans ce monde. */
@@ -135,7 +135,7 @@ export function towerStars(p) {
 /** Un niveau s'ouvre quand le précédent a été fini par n'importe quel héros. */
 // ------------------------------------------------------------------ mode test (pour essayer les mondes)
 const DEV_KEY = 'sebgame.dev.v1';
-/** Bon de 15 € (victoire sur le Concepteur) : code court calculé à partir du prénom et de la date. */
+/** Bon à récupérer (victoire sur le Concepteur) : code court calculé à partir du prénom et de la date. */
 export function rewardCode(name, date) {
   const str = `${String(name).trim().toUpperCase()}|${date}|BON15-CONCEPTEUR`;
   let h = 2166136261;

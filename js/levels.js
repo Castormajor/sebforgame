@@ -1196,7 +1196,8 @@ export function generateTower() {
   // ---------- étage 4 : le bureau géant du Concepteur
   off = 0;
   const arenaC = { left: at(4, 6) * T, right: at(4, 30) * T };
-  const bossC = makeBoss('pdg', arenaC); bossC.concepteur = true; bossC.tower = true; bossC.health = 5; bossC.maxHealth = 5;
+  const bossC = makeBoss('pdg', arenaC); bossC.concepteur = true; bossC.tower = true; bossC.health = 7; bossC.maxHealth = 7;
+  bossC.height = 215; bossC.fullH = 215; bossC.y = GROUND_Y - 215; // plus grand que les autres boss, mais écrasable avec un saut normal (≈ 220 px)
   bossC.x = arenaC.right - 190;
   coinRow(at(4, 10), at(4, 12), 3.2);
   const flagPole = new FlagPole(at(4, 44) * T, GROUND_Y - 8 * T, GROUND_Y);
@@ -1720,7 +1721,7 @@ LEVEL_DEFS.prairie.thirdStar = { type: 'time', value: 120, label: 'Finir en moin
 LEVEL_DEFS.rue.thirdStar = { type: 'stomps', value: 10, label: 'Écraser 10 ennemis' };
 LEVEL_DEFS.maison.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
 LEVEL_DEFS.plage.thirdStar = { type: 'time', value: 180, label: 'Finir en moins de 3 minutes' };
-LEVEL_DEFS.volcan.thirdStar = { type: 'flame', value: 0, label: 'Ne toucher aucune flamme' };
+LEVEL_DEFS.volcan.thirdStar = { type: 'flame', value: 0, label: 'Ne toucher aucune colonne de flamme' };
 LEVEL_DEFS.vaches.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
 LEVEL_DEFS.parc.thirdStar = { type: 'time', value: 150, label: 'Finir en moins de 2 min 30' };
 LEVEL_DEFS.soins.thirdStar = { type: 'slip', value: 0, label: 'Ne glisser sur aucune flaque' };

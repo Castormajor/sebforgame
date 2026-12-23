@@ -46,6 +46,8 @@ export class GameEngine {
     this.challenge = !!opts.challenge; // mode Défi : ennemis plus malins, moins de cadeaux
     this.kid = opts.kid !== false; // mode enfant : ni chrono, ni condition d'étoiles contre le Concepteur
     this.towerCp = opts.towerCp || 0; this.onCheckpoint = opts.onCheckpoint || null; this.onShield = opts.onShield || null;
+    this.concAbsorb = opts.concAbsorb !== false; this.concMob = opts.concMob || 2; this.concPhase2 = opts.concPhase2 !== false; this.concRestP1 = opts.concRestP1 || 1.6; this.concRestP2 = opts.concRestP2 || 1.1; this.onBossWord = opts.onBossWord || null; this.bossTry = 0; this._bossInit = null; // Concepteur : réglages de la v2.27 (mode enfant : comportement d'origine) // Concepteur : absorbe une vie perdue par le joueur ; mobilité (×1 = d'origine)
+    this.towerTest = !!opts.towerTest; // page de test : démarre directement au combat du Concepteur
     this.towerStarsOk = !!opts.towerStarsOk; // 42 étoiles obtenues ? (lu par main.js)
     this.timeLimit = 240; // 4 minutes par monde (hors mode enfant et hors niveau 15)
     this.timeLeft = this.timeLimit;
@@ -166,7 +168,7 @@ export class GameEngine {
     this.player.reset(80, GROUND_Y - 60);
     this.doorTimer = 0; this.player.doorAlpha = 1; // jamais de héros resté transparent
     this.roomIdx = -1; this.roomGrav = 1; this.ticGravT = 0; this.shieldHits = 0; this.shieldMsgTimer = 0;
-    this.towerOverDone = false; this.floorIdx = 0; this.elev = null; this.refusal = null; this.winFall = null; this.elevNear = -1; this.elevReady = false; this.towerRefused = false;
+    this.towerOverDone = false; this.bossTry = 0; this._bossInit = null; this.winScene = null; this.floorIdx = 0; this.elev = null; this.refusal = null; this.winFall = null; this.elevNear = -1; this.elevReady = false; this.towerRefused = false;
     if (this.def.tower) this.setupTower();
     this.cameraX = Math.max(0, this.player.x - 120);
     this.floatingTexts.length = 0;
@@ -1494,7 +1496,7 @@ export class GameEngine {
     for (let i = L.embers.length - 1; i >= 0; i--) {
       const em = L.embers[i]; em.t -= dt;
       if (em.t <= 0) { L.embers.splice(i, 1); continue; }
-      if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), { left: em.x - 9, right: em.x + 9, top: em.y - 16, bottom: em.y })) { this.lvlStats.flame++; this.takeHeartDamage(); }
+      if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), { left: em.x - 9, right: em.x + 9, top: em.y - 16, bottom: em.y })) { this.takeHeartDamage(); } // les braises ne comptent pas pour l'étoile du volcan
     }
   }
 
@@ -1530,7 +1532,6 @@ export class GameEngine {
           continue;
         }
         if (p.invincibilityTimer <= 0 && !p.isDead) {
-          if (proj.skin === 'fireball') this.lvlStats.flame++; // boule de feu = flamme touchée
           this.takeHeartDamage();
           break;
         }
@@ -1794,7 +1795,7 @@ export class GameEngine {
       boss.state = BossPigState.DEFEATED;
       boss.stateTimer = 0;
       boss.vulnerable = false;
-      boss.beam = null;
+      boss.beam = null; boss.cray = null;
       boss.alpha = 1;
       boss.curH = boss.fullH;
       boss.height = boss.fullH;
@@ -1835,7 +1836,13 @@ export class GameEngine {
   }
 
   /** Tirage du nombre d'attaques avant la prochaine fenêtre vulnérable : 1 (20 %), 2 (50 %), 3 (30 %), jamais deux séries de 3 de suite. */
+  /** Phase 2 du Concepteur : dès qu'il lui reste 4 points de vie ou moins (pas en mode enfant). Elle peut s'arrêter si l'absorption le fait remonter. */
+  /** Durée du repos du Concepteur : 1,6 s en phase 1, 1,1 s en phase 2 (2 s en mode enfant). */
+  concRestDur(boss) { if (this.kid) return 2.0; return this.concP2(boss) ? this.concRestP2 : this.concRestP1; }
+  concP2(boss) { return !this.kid && !!this.concPhase2 && !!boss.concepteur && boss.health <= 4; }
+
   drawAttacks(boss) {
+    if (this.concP2(boss)) return Math.random() < 0.3 ? 2 : 3; // phase 2 : au moins deux attaques d'affilée
     const r = Math.random();
     if (boss.lastNeed === 3) return r < 20 / 70 ? 1 : 2;
     return r < 0.2 ? 1 : r < 0.7 ? 2 : 3;
@@ -2381,20 +2388,22 @@ export class GameEngine {
           switch (boss.state) {
             case 'INTRO': case 'WALK': {
               face(); const dirw = pcx < cx() ? -1 : 1;
-              boss.x = clamp(boss.x + dirw * 115 * dt, AL, AR - w); boss.alpha = 1;
+              const p2 = this.concP2(boss); const sp2 = (p2 ? 1.3 : 1) * (this.kid ? 1 : (this.concMob || 1));
+              if (p2 && !boss.p2seen) { boss.p2seen = true; this.floatingTexts.push(new FloatingText(boss.x + w / 2 - 50, boss.y - 24, 'PHASE 2 !', '#FF1744')); this.audio.playFlameWhoosh(); for (let i = 0; i < 16; i++) this.particles.push(new Particle(cx(), boss.y + boss.height * 0.4, Math.random() * 260 - 130, -40 - Math.random() * 160, '#FF5252', 0.8, 6)); }
+              boss.x = clamp(boss.x + dirw * 115 * sp2 * dt, AL, AR - w); boss.alpha = 1;
               if (boss.state === 'INTRO') { if (t >= 1.8) go('WALK'); break; }
-              if (t > (boss.done > 0 ? 0.3 : 0.7)) {
+              if (t > (boss.done > 0 ? 0.3 : 0.7) / sp2) {
                 // La charge sur sa chaise est son attaque principale : environ une fois sur deux, jamais plus de deux de suite
                 let tics = ['CHARGE', 'CHARGE', 'CHARGE', 'CHARGE', 'TP', 'BURST', 'THROW', 'GRAV'];
                 tics = tics.filter((x) => (x === 'CHARGE' ? (boss.chargeRun || 0) < 2 : x !== boss.lastTic));
                 boss.tic = tics[Math.floor(Math.random() * tics.length)]; boss.lastTic = boss.tic;
                 boss.chargeRun = boss.tic === 'CHARGE' ? (boss.chargeRun || 0) + 1 : 0;
-                boss.ticWord = { TP: 'TÉLÉPORTATION !', GRAV: 'GRAVITÉ ×2 !', BURST: 'RAFALE !', THROW: 'ORDINATEURS !', CHARGE: 'IL FONCE !' }[boss.tic];
+                boss.ticWord = { TP: 'TÉLÉPORTATION !', GRAV: 'GRAVITÉ ×2 !', BURST: 'RAFALE !', THROW: 'ORDINATEURS !', CHARGE: null }[boss.tic]; // la charge ne s'affiche pas : il dit un mot à voix haute
                 go('TICWARN');
               }
               break;
             }
-            case 'TICWARN': face(); boss.x += Math.sin(t * 60) * 1.4; if (t > 1.0) { this.audio.playFlameWhoosh(); go('TIC_' + boss.tic); } break;
+            case 'TICWARN': face(); boss.x += Math.sin(t * 60) * 1.4; if (t > (this.concP2(boss) ? 0.8 : 1.0)) { this.audio.playFlameWhoosh(); go('TIC_' + boss.tic); } break;
             case 'TIC_TP': {
               face(); boss.alpha = t < 0.3 ? 0.2 : 1;
               if (t >= 0.3 && !boss.fl) { boss.fl = 1; boss.x = clamp(pcx < mid ? AR - w - 20 : AL + 20, AL, AR - w); this.bossShot(cx(), GROUND_Y - 12, -230, 0, 'wave', { radius: 12, ground: true }); this.bossShot(cx(), GROUND_Y - 12, 230, 0, 'wave', { radius: 12, ground: true }); }
@@ -2413,7 +2422,7 @@ export class GameEngine {
               break;
             }
             case 'TIC_CHARGE': { // il roule sur sa chaise droit sur le joueur, plus vite que n'importe quel autre boss
-              if (!boss.fl) { boss.fl = 1; boss.dashDir = pcx < cx() ? -1 : 1; boss.isFacingLeft = boss.dashDir < 0; }
+              if (!boss.fl) { boss.fl = 1; boss.dashDir = pcx < cx() ? -1 : 1; boss.isFacingLeft = boss.dashDir < 0; if (this.onBossWord) this.onBossWord(); }
               boss.x += boss.dashDir * 600 * dt;
               const wall = boss.x <= AL || boss.x + w >= AR;
               boss.x = clamp(boss.x, AL, AR - w);
@@ -2434,7 +2443,7 @@ export class GameEngine {
               if (t > 2.1) { boss.ticWord = null; if (this.moreAttacks(boss)) go('WALK'); else { boss.afterTell = 'REST'; go('TELL'); } }
               break;
             }
-            case 'REST': boss.vulnerable = true; this.bossStars(boss); boss.ticWord = null; if (t > 2.0) go('WALK'); break;
+            case 'REST': boss.vulnerable = true; this.bossStars(boss); boss.ticWord = null; if (t > this.concRestDur(boss)) go('WALK'); break;
             default: break;
           }
           break;
@@ -2509,22 +2518,76 @@ export class GameEngine {
             if (t >= 1.2) go('FLY');
             break;
           case 'FLY': {
-            const tx = mid - w / 2 + Math.sin(boss.phase * 1.4) * half * 0.6;
+            // mode enfant : comportement d'origine (altitude fixe, rayon vertical). Sinon : altitude et amplitude variables
+            if (t <= dt * 1.5 || boss.hy === undefined) {
+              const alts = [85, 120, 150]; let hy = alts[Math.floor(Math.random() * alts.length)];
+              if (!this.kid && hy === boss.hy) hy = alts[(alts.indexOf(hy) + 1) % alts.length];
+              boss.hy = this.kid ? 100 : hy;
+            }
+            const tx = mid - w / 2 + Math.sin(boss.phase * 1.4) * half * (this.kid ? 0.6 : 0.85);
             boss.x += (tx - boss.x) * Math.min(1, dt * 4);
-            boss.y = 100 + Math.sin(t * 3) * 10; face();
+            const ty = boss.hy + Math.sin(t * 3) * 10;
+            if (this.kid) boss.y = ty; else boss.y += (ty - boss.y) * Math.min(1, dt * 5);
+            face();
             if (t > (boss.done > 0 ? 0.9 : 1.6)) go('AIM');
             break;
           }
-          case 'AIM':
-            if (t < 0.5) boss.x += (clamp(pcx - w / 2, AL, AR - w) - boss.x) * Math.min(1, dt * 6);
-            boss.aimX = cx();
-            if (t > 1.1) { this.audio.playFlameWhoosh(); go('BEAM'); }
+          case 'AIM': {
+            if (t <= dt * 1.5) { // nouveau rayon : vertical (V), diagonal visé une seule fois (D) ou colonne qui balaie (S)
+              boss.cray = null; boss.beam = null;
+              const modes = this.kid ? ['V'] : ['V', 'D', 'S'].filter((m) => m !== boss.lastCm);
+              boss.cm = modes[Math.floor(Math.random() * modes.length)];
+              if (boss.cm === 'D') boss.dSide = pcx > mid ? -1 : 1; // il se place du côté du centre pour tirer en biais vers toi
+              if (boss.cm === 'S') { // la colonne arrive du côté où tu as le moins de place, tu fuis du côté libre
+                const flee = (pcx - AL) > (AR - pcx) ? -1 : 1; boss.sdir = flee;
+                boss.sx = clamp(pcx - flee * 140, AL + 20, AR - 20);
+              }
+            }
+            const cm = boss.cm || 'V';
+            if (cm === 'V') {
+              if (t < 0.5) boss.x += (clamp(pcx - w / 2, AL, AR - w) - boss.x) * Math.min(1, dt * 6);
+              boss.aimX = cx();
+              if (t > 1.1) { this.audio.playFlameWhoosh(); go('BEAM'); }
+            } else if (cm === 'D') {
+              if (t < 0.5) {
+                boss.x += (clamp(pcx + boss.dSide * 230 - w / 2, AL, AR - w) - boss.x) * Math.min(1, dt * 6);
+                boss.y += (125 - boss.y) * Math.min(1, dt * 5);
+              }
+              if (t >= 0.5 && !boss.cray) { // visée unique : si tu es immobile on te vise, sinon angle aléatoire vers le bas (comme le martien)
+                const ex = cx(); const ey = boss.y + boss.height - 8;
+                let ang = Math.atan2((p.y + p.height / 2) - ey, pcx - ex);
+                if (Math.abs(p.vx) >= 15) ang += (this.grnd() - 0.5) * 0.9;
+                ang = clamp(ang, 0.38, Math.PI - 0.38);
+                boss.cray = { ex, ey, ang, on: false }; boss.isFacingLeft = Math.cos(ang) < 0;
+              }
+              if (t > 1.3) { boss.cray.on = true; this.audio.playFlameWhoosh(); go('BEAM'); }
+            } else { // S
+              boss.x += (boss.sx - w / 2 - boss.x) * Math.min(1, dt * 6);
+              boss.y += (110 - boss.y) * Math.min(1, dt * 4);
+              boss.aimX = boss.sx;
+              if (t > 1.1) { this.audio.playFlameWhoosh(); go('BEAM'); }
+            }
             break;
+          }
           case 'BEAM': {
-            boss.aimX = cx();
-            boss.beam = { left: boss.aimX - 34, right: boss.aimX + 34, top: boss.y + boss.height - 6, bottom: GROUND_Y };
-            if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), boss.beam)) this.takeHeartDamage();
-            if (t > 1.1) { boss.beam = null; if (this.moreAttacks(boss)) { go('FLY'); } else { boss.afterTell = 'SINK'; go('TELL'); } }
+            const cm = boss.cm || 'V';
+            if (cm === 'D' && boss.cray) {
+              const r = boss.cray;
+              if (!p.isDead && p.invincibilityTimer <= 0) {
+                const pb = p.bounds();
+                for (let d = 20; d < 760; d += 10) {
+                  const x = r.ex + Math.cos(r.ang) * d; const y = r.ey + Math.sin(r.ang) * d;
+                  if (y > GROUND_Y) break;
+                  if (x > pb.left - 8 && x < pb.right + 8 && y > pb.top - 8 && y < pb.bottom + 8) { this.takeHeartDamage(); break; }
+                }
+              }
+            } else {
+              if (cm === 'S') { boss.sx = clamp(boss.sx + boss.sdir * 150 * dt, AL + 10, AR - 10); boss.x = boss.sx - w / 2; boss.aimX = boss.sx; }
+              else boss.aimX = cx();
+              boss.beam = { left: boss.aimX - 34, right: boss.aimX + 34, top: boss.y + boss.height - 6, bottom: GROUND_Y };
+              if (!p.isDead && p.invincibilityTimer <= 0 && overlaps(p.bounds(), boss.beam)) this.takeHeartDamage();
+            }
+            if (t > (cm === 'S' ? 1.4 : 1.1)) { boss.beam = null; boss.cray = null; boss.lastCm = cm; if (this.moreAttacks(boss)) { go('FLY'); } else { boss.afterTell = 'SINK'; go('TELL'); } }
             break;
           }
           case 'SINK':
@@ -2728,11 +2791,22 @@ export class GameEngine {
     if (this.hearts <= 0) this.triggerLifeLoss(false);
   }
 
+  /** Le Concepteur absorbe la vie que le joueur vient de perdre : +1 point de vie pour lui, sans dépasser son maximum. */
+  concepteurAbsorbs() {
+    if (!this.concAbsorb || this.kid || !this.def.tower || this.floorIdx !== 4) return;
+    const b = this.level.boss;
+    if (!b || !b.concepteur || b.state === 'DEFEATED' || b.health >= b.maxHealth) return;
+    b.health++;
+    this.floatingTexts.push(new FloatingText(b.x + b.width / 2 - 60, b.y - 24, 'IL ABSORBE TA VIE !', '#FF5252'));
+    for (let i = 0; i < 14; i++) this.particles.push(new Particle(this.player.x + 12, this.player.y + 20, (b.x + b.width / 2 - this.player.x) * 0.9 + Math.random() * 60 - 30, -60 - Math.random() * 100, '#FF5252', 0.9, 6));
+  }
+
   triggerLifeLoss(fellInPit) {
     const p = this.player;
     this.noteHit();
     this.lvlStats.deaths++; // vraie mort comptée (une vie gagnée en route n'efface plus une mort)
     this.lives--;
+    this.concepteurAbsorbs();
     this.big = false; this.starTimer = 0; this.bootTimer = 0; this.slowTimer = 0; this.skateTimer = 0; this.laser = null;
     p.isDead = true;
     p.deathAnimationTimer = 0;
@@ -2753,12 +2827,28 @@ export class GameEngine {
       else p.reset(p.lastSafeX, p.lastSafeY);
       p.invincibilityTimer = 2.0;
       p.lifeLostPopupTimer = 1.8;
+    } else if (this.def.tower && this.floorIdx === 4 && !this.winFall && this.bossTry < 2 && this._bossInit) {
+      this.bossRetry(); // jusqu'à deux essais directs, sans repasser par les étages
     } else if (this.def.tower && this.floorIdx === 4 && !this.kid && !this.winFall) {
       this.startWindowThrow('death'); // dernière vie perdue face au Concepteur : par la fenêtre
     } else {
       this.towerGameOver();
       this.status = GameStatus.GAME_OVER;
     }
+  }
+
+  /** Dernière vie perdue face au Concepteur : jusqu'à 2 essais directs, avec 4 vies pleines et le boss remis à neuf. */
+  bossRetry() {
+    const L = this.level; const p = this.player; const T = TILE_SIZE; const fl = L.floors[4]; const b = L.boss; const init = this._bossInit;
+    this.bossTry++;
+    this.lives = 4; this.hearts = 5;
+    for (const k of Object.keys(b)) if (!(k in init)) delete b[k];
+    Object.assign(b, init); b.state = 'INTRO'; b.stateTimer = 0;
+    this.bossProjectiles.length = 0; this.ticGravT = 0; this.roomGrav = 1; this.floatingTexts.length = 0;
+    p.reset((fl.from + 2) * T, GROUND_Y - 60); p.invincibilityTimer = 2.5; p.lifeLostPopupTimer = 0;
+    this.cameraX = fl.from * T;
+    this.levelAnnouncementMessage = `ESSAI ${this.bossTry + 1} SUR 3 · 4 VIES`; this.levelAnnouncementTimer = 3;
+    this.audio.startBgm();
   }
 
   /** Partie perdue dans la Tour : reprise 2 étages plus bas (au même étage en mode enfant). */
@@ -2827,8 +2917,7 @@ export class GameEngine {
       if (h.phase !== 'on') continue;
       const inside = pcx > h.x && pcx < h.x + h.w;
       if (!inside) continue;
-      if (h.kind === 'beam') { // rayon tracteur : un petit son doux quand il t'attrape, pas plus d'une fois par seconde et demie
-        if (!(this.liftSoundCd > 0)) { this.audio.playLift?.(); this.liftSoundCd = 1.5; }
+      if (h.kind === 'beam') { // rayon tracteur : aucun son
         p.vy = Math.min(p.vy, -260); p.isGrounded = false;
       } // rayon tracteur : soulève, sans mal
       else if (p.invincibilityTimer <= 0 && (h.kind !== 'door' || foot > GROUND_Y - 70)) this.takeHeartDamage(); // laser, pierre chaude, porte
@@ -3014,6 +3103,8 @@ export class GameEngine {
     const solids = L.blocks.filter((b) => b.type !== BlockType.GROUND);
     for (const lg of L.logs) {
       lg.vx *= Math.max(0, 1 - 0.5 * dt); if (Math.abs(lg.vx) < 8) lg.vx = 0;
+      if (lg.bumpCd > 0) lg.bumpCd -= dt;
+      const bump = () => { if (!(lg.bumpCd > 0) && Math.abs(lg.x - p.x) < 480) { this.audio.playBump(); lg.bumpCd = 0.6; } }; // un rondin coincé ne fait plus un bruit continu
       const prevX = lg.x; lg.x += lg.vx * dt;
       const lb = { left: lg.x, right: lg.x + lg.width, top: lg.y, bottom: lg.y + lg.height };
       const moving = Math.abs(lg.vx) > 40;
@@ -3035,10 +3126,10 @@ export class GameEngine {
         }
       }
       if (!hit) continue;
-      if (hit === 'wall') { lg.x = prevX; lg.vx = -Math.sign(lg.vx || dir * -1) * Math.max(110, Math.abs(lg.vx) * 0.8); if (!moving) lg.vx = -dir * 110; this.audio.playBump(); continue; }
-      if (moving && lg.vx * lg.pushDir < 0) { lg.x = prevX; lg.vx = -lg.vx * 0.8; this.audio.playBump(); if (hit === 'hero') { p.x -= lg.pushDir * 28; p.vx = -lg.pushDir * 120; } } // il fonce sur quelqu'un : il rebondit
+      if (hit === 'wall') { lg.x = prevX; lg.vx = -Math.sign(lg.vx || dir * -1) * Math.max(110, Math.abs(lg.vx) * 0.8); if (!moving) lg.vx = -dir * 110; bump(); continue; }
+      if (moving && lg.vx * lg.pushDir < 0) { lg.x = prevX; lg.vx = -lg.vx * 0.8; bump(); if (hit === 'hero') { p.x -= lg.pushDir * 28; p.vx = -lg.pushDir * 120; } } // il fonce sur quelqu'un : il rebondit
       else if (moving) lg.vx = Math.max(Math.abs(lg.vx), 150) * lg.pushDir; // déjà en fuite devant celui qui le pousse
-      else { lg.vx = lg.pushDir * 150; this.audio.playBump(); } // à l'arrêt : poussé, il part de l'autre côté
+      else { lg.vx = lg.pushDir * 150; bump(); } // à l'arrêt : poussé, il part de l'autre côté
     }
   }
 
@@ -3054,6 +3145,7 @@ export class GameEngine {
     this.floorIdx = cp;
     if (cp > 0) this.player.reset((L.floors[cp].from + 2) * T, GROUND_Y - 60);
     this.levelAnnouncementMessage = `ÉTAGE ${cp} · ${L.floors[cp].name}`; this.levelAnnouncementTimer = 2.6;
+    if (this.towerTest) { L.keys.forEach((k) => { k.got = true; }); this.arriveFloor(4, false); }
   }
 
   keysGot() { return this.level.keys.filter((k) => k.got).length; }
@@ -3125,6 +3217,8 @@ export class GameEngine {
     this.levelAnnouncementMessage = `ÉTAGE ${f} · ${fl.name}`; this.levelAnnouncementTimer = 2.8;
     if (f === 4) {
       L.boss = L.bossC; L.arena = L.arenaC; L.boss.tower = true;
+      if (this.kid) { L.boss.health = 5; L.boss.maxHealth = 5; } // mode enfant : le Concepteur garde ses 5 coups d'origine
+      this._bossInit = { ...L.boss }; // état de départ, pour les essais directs
       if (refused) { // pas assez d'étoiles : le Concepteur arrive en riant
         const b = L.boss; b.state = 'WALK'; b.stateTimer = 0; b.x = p.x + 560; b.isFacingLeft = true;
         this.refusal = { t: 0, phase: 'walk' };
@@ -3506,8 +3600,29 @@ export class GameEngine {
     this.floatingTexts.push(new FloatingText(flag.x + 20, p.y, '+5000 VICTOIRE ULTIME !', '#00E676'));
     this.completeLevel(this.currentLevel);
     this.audio.stopBgm();
-    this.audio.playVictory();
+    if (this.def.tower) this.winScene = { t: 0, done: false, ev: {}, parts: [] }; // la tour : scène de victoire avant l'écran de fin
+    else this.audio.playVictory();
   }
+
+  /** Scène de victoire de la tour : la porte s'ouvre, le Concepteur pleure sur sa chaise, se lève et tape dans la main du héros. */
+  updateWinScene(dt) {
+    const w = this.winScene; w.t += dt;
+    const at = (name, tt, fn) => { if (w.t >= tt && !w.ev[name]) { w.ev[name] = 1; fn(); } };
+    at('door', 1.6, () => this.audio.playWarp?.());
+    at('fan', 3.6, () => { this.audio.playVictory(); this.winConfetti(90, 40, 720, -10, 70); });
+    at('stand', 6.4, () => this.audio.playJump?.());
+    at('clap', 9.4, () => { this.audio.playCoin?.(); this.winConfetti(50, 420, 700, 250, -80); });
+    if (w.t > 3.6 && w.t < 8 && Math.random() < dt * 27) this.winConfetti(1, 0, 760, -10, 40);
+    for (const p of w.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; p.r += p.vr * dt; p.life -= dt; }
+    w.parts = w.parts.filter((p) => p.life > 0 && p.y < 460);
+    if (w.t >= 11.4) w.done = true;
+  }
+  winConfetti(n, x0, x1, y, vy0) {
+    const cols = ['#FF5252', '#FFEB3B', '#69F0AE', '#40C4FF', '#E040FB', '#FFAB40', '#FFFFFF'];
+    for (let i = 0; i < n; i++) this.winScene.parts.push({ x: x0 + (x1 - x0) * Math.random(), y, vx: (Math.random() - 0.5) * 160, vy: vy0 + Math.random() * 120, r: Math.random() * 6, vr: (Math.random() - 0.5) * 12, col: cols[i % cols.length], s: 5 + Math.random() * 5, life: 6 });
+  }
+  /** Un appui ou une touche passe la scène (après 1,5 s). */
+  skipWinScene() { const w = this.winScene; if (w && !w.done && w.t > 1.5) { w.t = Math.max(w.t, 11.4); w.done = true; } }
 
   spawnLevel2CrossProjectiles() {
     const p = this.player;
@@ -3536,6 +3651,7 @@ export class GameEngine {
   }
 
   updateVictorySequence(dt) {
+    if (this.winScene && !this.winScene.done) { this.updateWinScene(dt); return; }
     const flag = this.level.flagPole;
     const p = this.player;
     if (flag.flagY < flag.bottomY - 40) flag.flagY += 200 * dt;

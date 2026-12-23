@@ -77,7 +77,7 @@ export const HEROES = [
     primary: '#9C27B0',
     secondary: '#FFD600',
     accent: '#E040FB',
-    hair: '#1A237E',
+    hair: '#F2D16B',
     skin: '#FFE0B2',
     tagLine: 'Folie rétro et énergie explosive !',
     comicTraitTitle: 'Garde du corps porcin',

@@ -160,7 +160,7 @@ function pauseRecap(e) {
     third = row(done ? '✅' : (good ? '⬜' : '❌'), `3. ${t3.label} : ${state}`);
   }
   const stars = [
-    row('⬜', tower ? `1. Battre le Concepteur (15 € à gagner)` : '1. Finir le niveau'),
+    row('⬜', tower ? `1. Battre le Concepteur` : '1. Finir le niveau'),
     row(ok(e.objReached()), `2. Ramasser ${e.objGoalPercent()} % des objets : ${e.objPercent()} % (${st.objects}/${e.levelTotalPigs})`),
     third,
   ].join('');
@@ -615,7 +615,8 @@ function frame(now) {
   saveHighScore(engine.score);
 
   if (engine.status === GameStatus.GAME_OVER && !overShown) showGameOver();
-  else if (engine.status === GameStatus.VICTORY && engine.level.flagPole.flagLowered && !winShown) showVictory();
+  else if (engine.status === GameStatus.VICTORY && engine.level.flagPole.flagLowered && !winShown && !(engine.winScene && !engine.winScene.done)) showVictory();
+  document.body.classList.toggle('win-scene', !!(engine.winScene && !engine.winScene.done && engine.status === GameStatus.VICTORY));
 }
 
 /** « 62 % (objectif 55 %) · 34/54 objets » */
@@ -689,8 +690,8 @@ function showVictory() {
     if (missing.length) bits.push(`Étoile à viser : ${missing[0].toLowerCase()}`);
   }
   if (engine.currentLevel === 'pdg' && !engine.kid) {
-    const rw = getOrCreateReward(() => window.prompt('Bravo ! Ton prénom pour le bon de 15 € ?', '') || '');
-    bits.push(rw.fresh ? `\n💶 Tu as battu le Concepteur : 15 € à récupérer auprès du vrai Concepteur !\n${rw.name} · ${rw.date} · code ${rw.code}` : `\n💶 Le bon de 15 € a déjà été gagné (une seule fois) : ${rw.name} · ${rw.date} · code ${rw.code}`);
+    const rw = getOrCreateReward(() => window.prompt('Bravo ! Ton prénom pour le bon ?', '') || '');
+    bits.push(rw.fresh ? `\n💶 Bon à récupérer auprès du vrai Concepteur ! Réservé aux joueurs de la famille, ceux dont le nom figure dans le jeu.\n${rw.name} · ${rw.date} · code ${rw.code}` : `\n💶 Le bon a déjà été gagné (une seule fois) : ${rw.name} · ${rw.date} · code ${rw.code}`);
   }
   const d = defiNote(engine.score);
   setNote($('#win-note'), [d, bits.join(' · ')].filter(Boolean).join('\n'));
@@ -777,7 +778,7 @@ function releaseWakeLock() {
 function startGame(h, opts = {}) {
   audio.unlock(); // geste utilisateur : autorise l'audio
   let towerCp = 0;
-  if ((opts.level || 'prairie') === 'pdg') {
+  if ((opts.level || 'prairie') === 'pdg' && !opts.towerTest) {
     const cp = loadProgress().tower?.cp || 0;
     if (cp > 0) towerCp = window.confirm(`Reprendre à l'étage ${cp} avec 5 vies ?\nOK = reprendre · Annuler = repartir du rez-de-chaussée`) ? cp : 0;
   }
@@ -786,7 +787,7 @@ function startGame(h, opts = {}) {
   run = { level: opts.level || 'prairie', seed: opts.seed ?? null, defi: opts.defi || null, from: opts.from || 'menu' };
   results = {};
   engine = new GameEngine(h, audio, () => speech.speakDeathPhrase(), {
-    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; p.tower.cp = n; saveProgress(p); }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need,
+    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, towerTest: !!opts.towerTest, onBossWord: () => speech.speakDeathPhrase(), onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; p.tower.cp = n; saveProgress(p); }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need,
   });
   overShown = false;
   winShown = false;
@@ -1075,3 +1076,15 @@ function openShieldDialog() {
 let shieldPaused = false;
 $('#stars-menu').addEventListener('click', () => { $('#stars-menu').hidden = true; $('#dlg-stars').hidden = true; shieldPaused = false; paused = false; lastTs = 0; goMenu(); });
 $('#stars-close').addEventListener('click', () => { $('#stars-menu').hidden = true; if (shieldPaused) { shieldPaused = false; paused = false; lastTs = 0; if (engine?.towerRefused) { $('#dlg-stars').hidden = true; goMenu(); } } });
+
+// Page de test du Concepteur (artefact de démonstration uniquement) : l'artefact pose window.__SEB_TEST avant le chargement.
+if (window.__SEB_TEST) {
+  window.__seb = {
+    start(heroId, level) { try { exitGame(); } catch { /* rien à quitter */ } startGame(HEROES.find((x) => x.id === heroId) || HEROES[0], { level: level || 'pdg', towerTest: !level }); },
+    get engine() { return engine; },
+  };
+}
+
+// Scène de victoire de la tour : un appui ou une touche la passe (après 1,5 s)
+window.addEventListener('pointerdown', () => { if (typeof engine !== 'undefined' && engine) engine.skipWinScene?.(); });
+window.addEventListener('keydown', () => { if (typeof engine !== 'undefined' && engine) engine.skipWinScene?.(); });

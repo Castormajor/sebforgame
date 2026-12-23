@@ -447,3 +447,6 @@ a.btn { text-decoration: none; }
 .recap .rc-sub { margin: 8px 0 2px; font: 800 11px/1.2 system-ui, sans-serif; letter-spacing: 0.6px; text-transform: uppercase; color: #80cbc4; }
 .recap .rc-list { list-style: none; margin: 0; padding: 0; }
 .recap .rc-list li { padding: 2px 0; }
+
+/* scène de victoire de la tour : on masque l'interface de jeu */
+body.win-scene #hud, body.win-scene #controls, body.win-scene #hud-obj { visibility: hidden; }

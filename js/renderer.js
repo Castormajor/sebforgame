@@ -268,6 +268,7 @@ function drawDaySun(p, viewW) {
 let curLevel = null; // niveau en cours de dessin (variantes de décor : rave)
 export function drawWorld(ctx, engine, viewW, viewH) {
   c = ctx;
+  if (engine.winScene && engine.status === 'VICTORY') { drawWinScene(engine, viewW, viewH); return; } // la dernière image reste derrière l'écran de fin
   const camX = engine.cameraX;
   const level = engine.level;
   curLevel = level;
@@ -334,7 +335,7 @@ export function drawWorld(ctx, engine, viewW, viewH) {
   if (level.patients) drawPatients(level, camX, viewW);
   if (level.slides) drawSlides(level, camX, viewW);
   if (level.clues) drawClues(level, camX, viewW);
-  if (level.keys) drawTowerKeys(level, camX, viewW);
+  if (level.keys) drawTowerKeys(level, camX, viewW, engine);
   if (level.elevators) drawElevators(level, camX, viewW, engine);
   if (level.winds) drawWinds(level, camX, viewW, engine);
   for (const em of level.embers || []) { const ex = em.x - camX; if (ex < -20 || ex > viewW + 20) continue; const f = Math.sin(performance.now() / 60 + em.x) * 2; glow(ex, em.y - 8, 18, '#FF6D00', Math.min(1, em.t) * 0.6); polyFill('#FF5722', [[ex - 7, em.y], [ex - 3, em.y - 14 - f], [ex, em.y - 6], [ex + 4, em.y - 18 + f], [ex + 7, em.y]]); polyFill('#FFC107', [[ex - 3, em.y], [ex, em.y - 9], [ex + 3, em.y]]); }
@@ -2335,6 +2336,26 @@ function drawCowship(boss, rx, ry, w, h) {
 
 function drawCowBeam(boss, camX) {
   const t = beat2();
+  if (boss.cray) { // rayon diagonal : trait fin pendant la visée (angle figé), puis faisceau jusqu'au sol
+    const q = boss.cray; const x0 = q.ex - camX; const y0 = q.ey;
+    const dmax = Math.min(760, (GROUND_Y_REF - y0) / Math.max(0.05, Math.sin(q.ang)));
+    const x1 = x0 + Math.cos(q.ang) * dmax; const y1 = y0 + Math.sin(q.ang) * dmax;
+    if (!q.on) {
+      c.globalAlpha = 0.4 + 0.35 * Math.sin(t * 14); c.setLineDash([8, 6]); line('#FFEB3B', x0, y0, x1, y1, 2); c.setLineDash([]); c.globalAlpha = 1;
+      oval('#FFEB3B', x1 - 28, GROUND_Y_REF - 6, 56, 12);
+      text('!', x1, y1 - 30, '#FFEB3B', 22, 'center');
+    } else {
+      const fl = 0.7 + 0.3 * Math.sin(t * 40);
+      c.globalAlpha = 0.45 * fl; line('#B5FFD0', x0, y0, x1, y1, 46); c.globalAlpha = 1;
+      c.globalAlpha = 0.85 * fl; line('#F1FFF6', x0, y0, x1, y1, 20); c.globalAlpha = 1;
+      glow(x1, y1, 55, '#B5FFD0', 0.5);
+    }
+    return;
+  }
+  if (boss.state === 'AIM' && boss.cm === 'S' && boss.sdir) { // flèches : sens du balayage
+    const x = boss.aimX - camX;
+    c.globalAlpha = 0.8; for (let i = 1; i <= 3; i++) text(boss.sdir < 0 ? '◀' : '▶', x + boss.sdir * i * 26, GROUND_Y_REF - 30, '#FFEB3B', 18, 'center'); c.globalAlpha = 1;
+  }
   if (boss.state === 'AIM') {
     const x = (boss.aimX ?? boss.x + boss.width / 2) - camX;
     const k = 0.35 + 0.35 * Math.abs(Math.sin(t * 14));
@@ -3703,6 +3724,93 @@ function drawFallingDebris(d, camX) {
   c.globalAlpha = 1;
 }
 
+
+// ---------------------------------------------------------------- scène de victoire de la tour (porte, Concepteur qui pleure, tape dans la main)
+function wsTrophy(x, y, s, spin, glowA) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  if (glowA > 0) { const g = c.createRadialGradient(0, -90, 5, 0, -90, 140); g.addColorStop(0, 'rgba(255,230,120,' + glowA + ')'); g.addColorStop(1, 'rgba(255,230,120,0)'); c.fillStyle = g; c.fillRect(-160, -240, 320, 300); }
+  c.scale(Math.max(0.22, Math.abs(Math.cos(spin))), 1);
+  const gd = c.createLinearGradient(-40, 0, 40, 0); gd.addColorStop(0, '#FFE082'); gd.addColorStop(0.45, '#FFC107'); gd.addColorStop(1, '#E65100');
+  fillRR('#6D4C41', -44, -18, 88, 18, 4); fillRR('#8D6E63', -34, -30, 68, 14, 3);
+  c.fillStyle = gd; c.fillRect(-7, -60, 14, 32);
+  c.strokeStyle = '#FFB300'; c.lineWidth = 7; c.beginPath(); c.arc(-36, -102, 17, Math.PI / 2, Math.PI * 1.5); c.stroke(); c.beginPath(); c.arc(36, -102, 17, -Math.PI / 2, Math.PI / 2); c.stroke();
+  c.fillStyle = gd; c.beginPath(); c.moveTo(-38, -136); c.lineTo(38, -136); c.bezierCurveTo(38, -84, 18, -66, 9, -60); c.lineTo(-9, -60); c.bezierCurveTo(-18, -66, -38, -84, -38, -136); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.moveTo(-28, -130); c.lineTo(-20, -130); c.bezierCurveTo(-20, -90, -12, -76, -6, -70); c.bezierCurveTo(-24, -80, -28, -100, -28, -130); c.fill();
+  wsStar(0, -100, 15, '#FFF8E1'); c.restore();
+}
+function wsStar(x, y, rad, col) { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const rr2 = i % 2 ? rad * 0.45 : rad; c.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } c.closePath(); c.fill(); }
+function wsBack(k) { k = Math.min(1, Math.max(0, k)); const s1 = 1.70158; return 1 + (s1 + 1) * Math.pow(k - 1, 3) + s1 * Math.pow(k - 1, 2); }
+function wsEase(k) { k = Math.min(1, Math.max(0, k)); return 1 - Math.pow(1 - k, 3); }
+function wsStroked(str, x, y, size, fill, alpha) {
+  c.save(); c.globalAlpha = alpha; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = `900 ${size}px system-ui, sans-serif`; c.lineWidth = 7; c.strokeStyle = '#4E1A00'; c.lineJoin = 'round'; c.strokeText(str, x, y); c.fillStyle = fill; c.fillText(str, x, y); c.restore();
+}
+function drawWinScene(engine, viewW, viewH) {
+  const ws = engine.winScene; const t = ws.t; const W = 760; const H = 430;
+  const s = Math.min(1, viewW / W, viewH / H); const ox = (viewW - W * s) / 2; const oy = (viewH - H * s) / 2;
+  const heroIdx = Math.max(0, HEROES.findIndex((h) => h.id === engine.hero.id)); const seb = HEROES.find((h) => h.id === 'SEB') || HEROES[0];
+  c.save(); c.fillStyle = '#0D1626'; c.fillRect(0, 0, viewW, viewH);
+  c.translate(ox, oy); c.scale(s, s);
+  const hole = wsEase((t - 2.5) / 1.6); const open = wsEase((t - 1.6) / 1.2); const zoom = 0.85 + 0.15 * wsEase((t - 1.6) / 2.6);
+  const hw = 300 + (W * 1.25 - 300) * hole; const hh = 330 + (H * 1.4 - 330) * hole; const hx = W / 2 - hw / 2; const hy = 70 + (-(hh - H) / 2 - 70) * hole;
+  const standT = 6.4; const walkT = 7.0; const hitT = 9.4; const vT = 10.9;
+  // salle des trophées
+  c.save(); c.translate(W / 2, H * 0.62); c.scale(zoom, zoom); c.translate(-W / 2, -H * 0.62);
+  const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#5D4037'); sky.addColorStop(1, '#3E2723'); c.fillStyle = sky; c.fillRect(-1500, -1500, W + 3000, H + 3000);
+  c.fillStyle = '#4E342E'; c.fillRect(-1500, -1500, W + 3000, 1800); c.fillStyle = '#8D6E63'; c.fillRect(-1500, 300, W + 3000, 1500); c.fillStyle = '#A1887F'; c.fillRect(-1500, 300, W + 3000, 6);
+  for (let i = 0; i < 6; i++) {
+    const x = i < 3 ? 28 + i * 92 : 480 + (i - 3) * 92; const y = 84; const w = 76; const h = 86;
+    fillRR('#FFD54F', x - 4, y - 4, w + 8, h + 8, 6); fillR('#1A237E', x, y, w, h);
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x + w / 2 - 36, y + h - 72); drawHeroAvatar(c, HEROES[i], 72); c.restore();
+    c.fillStyle = '#FFF8E1'; c.font = '700 10px system-ui'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(HEROES[i].displayName.toUpperCase(), x + w / 2, y + h + 16);
+  }
+  fillRR('#37474F', 322, 262, 116, 50, 4); fillR('#546E7A', 322, 262, 116, 8);
+  const rise = wsEase((t - 3.4) / 1.6); const spin = t < 3.4 ? 0 : (t - 3.4) * 2.2;
+  if (t > 2.3) wsTrophy(380, 300 + (262 - 300) * rise, 1.15 * (0.8 + 0.2 * rise), spin, 0.55 * rise);
+  drawConcepteurDemo(c, 130, 414, 235, t < standT ? 'CRY' : 'EMPTY', true);
+  c.restore();
+  // la porte et le mur autour
+  c.save(); c.beginPath(); c.rect(hx, hy, hw, hh); c.clip();
+  const lw = hw / 2; fillR('#1B2A41', hx - open * lw, hy, lw, hh); fillR('#1B2A41', W / 2 + open * lw, hy, lw, hh);
+  strokeR('#FFD54F', hx - open * lw + 3, hy + 3, lw - 6, hh - 6, 3); strokeR('#FFD54F', W / 2 + open * lw + 3, hy + 3, lw - 6, hh - 6, 3);
+  circ('#FFD54F', 6, W / 2 - 14 - open * lw, hy + hh * 0.5); circ('#FFD54F', 6, W / 2 + 14 + open * lw, hy + hh * 0.5);
+  c.restore();
+  c.fillStyle = '#0D1626'; c.beginPath(); c.rect(-1500, -1500, W + 3000, H + 3000); c.rect(hx, hy, hw, hh); c.fill('evenodd');
+  if (hole < 1) {
+    strokeR('#FFD54F', hx, hy, hw, hh, 4);
+    const g = c.createLinearGradient(0, hy + hh, 0, hy + hh - 60); g.addColorStop(0, 'rgba(255,224,130,' + (0.2 + 0.5 * Math.min(1, t / 1.4)) * (1 - open) + ')'); g.addColorStop(1, 'rgba(255,224,130,0)'); c.fillStyle = g; c.fillRect(hx, hy + hh - 60, hw, 60);
+  }
+  // confettis
+  for (const p of ws.parts) { c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.fillStyle = p.col; c.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); c.restore(); }
+  // ton héros entre par la droite et saute de joie
+  const hk = wsEase((t - 3.6) / 0.9);
+  const hop = t > hitT ? Math.max(0, Math.sin((t - hitT) * 9)) * (t < hitT + 0.7 ? 26 : 0) : (hk >= 1 ? Math.abs(Math.sin((t - 4.6) * 6)) * (t < standT ? 20 : 6) : 0);
+  if (t > 3.6) { const hxp = W + 90 + (655 - W - 90) * hk; c.save(); c.translate(hxp - 85, 412 - 170 - hop); drawHeroAvatar(c, HEROES[heroIdx], 170); c.restore(); }
+  // Seb se lève, traverse la salle et tape dans la main
+  if (t >= standT) {
+    const jump = t < standT + 0.55 ? Math.sin((t - standT) / 0.55 * Math.PI) * 34 : 0;
+    const wk = Math.min(1, Math.max(0, (t - walkT) / (hitT - walkT))); const sx = 130 + (505 - 130) * wsEase(wk);
+    const step = (t > walkT && t < hitT - 0.2) ? Math.abs(Math.sin((t - walkT) * 9)) * 9 : 0;
+    c.save(); c.translate(sx - 125, 412 - 250 * 0.97 - jump - step); drawHeroAvatar(c, seb, 250); c.restore();
+    if (t >= hitT) {
+      const k = Math.min(1, (t - hitT) / 0.5); c.save(); c.globalAlpha = 1 - Math.min(1, Math.max(0, (t - hitT - 0.6) / 0.5));
+      wsStar(590, 318, 34 * wsBack(k), '#FFEB3B'); wsStar(590, 318, 16 * wsBack(k), '#FFFFFF');
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; line('#FFEB3B', 590 + Math.cos(a) * 38 * k, 318 + Math.sin(a) * 38 * k, 590 + Math.cos(a) * 54 * k, 318 + Math.sin(a) * 54 * k, 4); }
+      c.restore();
+      if (t > hitT + 0.1) {
+        const bk = wsBack((t - hitT - 0.1) / 0.4); c.save(); c.translate(500, 150); c.scale(bk, bk);
+        fillRR('#FFFFFF', -84, -26, 168, 50, 12); strokeRR('#263238', -84, -26, 168, 50, 12, 3);
+        c.fillStyle = '#263238'; c.font = '800 20px system-ui'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText('Bien joué !', 0, 6);
+        polyFill('#FFFFFF', [[-8, 24], [4, 44], [12, 24]]); c.restore();
+      }
+    }
+  }
+  // bandeau, puis fondu vers l'écran de fin
+  const ba = 1 - Math.min(1, Math.max(0, (t - vT) / 0.5));
+  if (t > 4.2) { const k = wsBack((t - 4.2) / 0.6); c.save(); c.translate(W / 2, 60); c.scale(k, k); wsStroked('CONCEPTEUR VAINCU !', 0, 0, 40, '#FFEB3B', ba); c.restore(); }
+  if (t > vT) { c.fillStyle = 'rgba(5,8,20,' + (0.6 * Math.min(1, (t - vT) / 0.6)) + ')'; c.fillRect(-1500, -1500, W + 3000, H + 3000); }
+  c.restore();
+}
+
 // ---------------------------------------------------------------- avatar du menu
 export function drawHeroAvatar(ctx, hero, size) {
   c = ctx;
@@ -4198,7 +4306,7 @@ function drawOfficeDecor(x, y, type) {
 }
 
 const CLUE_COLS = ['#E53935', '#1E88E5', '#43A047', '#FDD835'];
-function drawTowerKeys(level, camX, viewW) {
+function drawTowerKeys(level, camX, viewW, engine) {
   const t = performance.now() / 1000;
   for (const k of level.keys) {
     const rx = k.x - camX; if (rx < -60 || rx > viewW + 60) continue;
@@ -4208,6 +4316,18 @@ function drawTowerKeys(level, camX, viewW) {
     fillRR('#37474F', rx - 12, k.y - 9 + bob, 24, 18, 3); strokeRR('#80D8FF', rx - 12, k.y - 9 + bob, 24, 18, 3, 2);
     fillR('#B0BEC5', rx + 12, k.y - 5 + bob, 9, 10); fillR('#263238', rx + 15, k.y - 2 + bob, 2, 2); fillR('#263238', rx + 15, k.y + 2 + bob, 2, 2);
     circ('#69F0AE', 2.2, rx - 6, k.y + bob);
+  }
+  if (engine && engine.floorIdx === 4) { // étage du Concepteur : plus de compteur de clés (il cachait l'écran géant), mais les trois essais
+    const tries = engine.bossTry || 0; const x0 = 14; const y0 = 58;
+    fillRR('rgba(30,40,50,0.82)', x0, y0, 118, 24, 12); strokeRR('#FFD54F', x0, y0, 118, 24, 12, 1.4);
+    text('ESSAI', x0 + 8, y0 + 5, '#FFD54F', 12, 'left');
+    for (let i = 0; i < 3; i++) {
+      const cxp = x0 + 68 + i * 16; const cyp = y0 + 12;
+      if (i < tries) { circ('#455A64', 6, cxp, cyp); line('#B0BEC5', cxp - 3, cyp - 3, cxp + 3, cyp + 3, 1.6); line('#B0BEC5', cxp + 3, cyp - 3, cxp - 3, cyp + 3, 1.6); }
+      else if (i === tries) { circ('#FFD54F', 6.5, cxp, cyp); circS('#FFFFFF', 6.5, cxp, cyp, 1.4); }
+      else circS('#FFD54F', 5.5, cxp, cyp, 1.6);
+    }
+    return;
   }
   // compteur de clés
   fillRR('rgba(30,40,50,0.85)', viewW / 2 - 52, 100, 104, 24, 12); strokeRR('#40C4FF', viewW / 2 - 52, 100, 104, 24, 12, 1.6);
@@ -4283,7 +4403,24 @@ function drawGameMaster(boss, rx, ry, w, h) {
   c.globalAlpha = 1;
 }
 
+/** Dessin du Concepteur : Seb géant de profil sur sa chaise de bureau (repère de dessin 130×225, mis à l'échelle de la boîte du boss). */
+const CONC_V = { dh: 225, tw: 70, seat: 158, thigh: 66, base: 67 };
 function drawConcepteur(boss, rx, ry, w, h) {
+  if (boss.ia) return drawConcepteurBody(boss, rx, ry, w, h, null);
+  const V = CONC_V; const dh = V.dh;
+  const k = h / dh;
+  c.save(); c.translate(rx + w / 2, ry + h); c.scale(k, k);
+  drawConcepteurBody(boss, -65, -dh, 130, dh, V);
+  c.restore();
+}
+/** Scène de victoire : le Concepteur assis (state 'CRY'), ou sa chaise vide ('EMPTY'). Pieds au sol en (cx, floor), hauteur h, tourné vers la droite si flip. */
+export function drawConcepteurDemo(ctx, cx, floor, h, state, flip) {
+  c = ctx; const k = h / CONC_V.dh;
+  c.save(); c.translate(cx, floor); if (flip) c.scale(-1, 1); c.scale(k, k);
+  drawConcepteurBody({ concepteur: true, tower: true, state, health: 1, maxHealth: 7 }, -65, -CONC_V.dh, 130, CONC_V.dh, CONC_V);
+  c.restore();
+}
+function drawConcepteurBody(boss, rx, ry, w, h, V) {
   const t = performance.now() / 1000; const st = boss.state; const cx = rx + w / 2;
   if (boss.ia) { // l'IA : un écran-visage géant qui flotte
     const hover = Math.sin(t * 2) * 6; const fire = st === 'AIM' || st === 'BEAM' || st === 'THROW';
@@ -4302,10 +4439,11 @@ function drawConcepteur(boss, rx, ry, w, h) {
   // Seb géant, assis sur une vraie chaise de bureau à roulettes. Dessiné tourné vers la gauche (le dessin du boss se retourne tout seul).
   const seb = HEROES.find((x) => x.id === 'SEB') || HEROES[0];
   const warn = st === 'TICWARN'; const rest = st === 'REST'; const charge = st === 'TIC_CHARGE';
+  const cry = st === 'CRY'; const empty = st === 'EMPTY'; // scène de victoire : le Concepteur pleure sur sa chaise, puis la chaise reste vide
   if (boss.alpha !== undefined) c.globalAlpha = Math.max(0.15, boss.alpha);
   glow(cx, ry + h * 0.5, 120, warn || charge ? '#FF5252' : '#B388FF', warn || charge ? 0.6 : 0.3);
-  const floor = ry + h; const S = ry + 124; // S = dessus du siège
-  const jig = warn ? Math.sin(t * 60) * 3 : 0;
+  const floor = ry + h; const S = ry + (V ? V.seat : 124); // S = dessus du siège
+  const jig = warn ? Math.sin(t * 60) * 3 : cry ? Math.sin(t * 15) * 1.6 : 0;
   const spin = charge ? t * 32 : (st === 'WALK' || st === 'INTRO') ? t * 9 : 0;
   c.save();
   if (charge) { c.translate(cx, floor); c.rotate(-0.07); c.translate(-cx, -floor); } // il se penche en avant en fonçant
@@ -4325,16 +4463,51 @@ function drawConcepteur(boss, rx, ry, w, h) {
     circ('#111111', 8, cx + dx, floor - 6); circ('#78909C', 3, cx + dx, floor - 6);
     line('#CFD8DC', cx + dx, floor - 6, cx + dx + Math.cos(spin + dx) * 6, floor - 6 + Math.sin(spin + dx) * 6, 2);
   }
-  // Seb : le haut du corps seulement (les jambes sont dessinées à part, pliées sur le siège)
-  c.save();
-  c.beginPath(); c.rect(rx - 70, ry - 40, w + 140, S - (ry - 40) + 6); c.clip();
-  c.translate(cx, 0); c.scale(-1, 1); c.translate(-cx, 0); // le dessin du héros regarde vers la droite
-  drawCartoonHero(seb, cx - 50 + jig, ry + 16, 100, 150, { walk: 0, airborne: false, vy: 0, sleeping: rest, rage: warn || charge, pColor: seb.primary, sColor: seb.secondary });
-  c.restore();
+  if (!empty) { // torse dessiné à la main (le dessin du héros est une grosse tête sur un petit corps) : buste, ventre, bras posé
+  // Seb de profil, dessiné d'un seul tenant : tête, cou, buste, un bras, une jambe (jambe plus bas)
+  const skin = '#FFCCA8'; const outl = '#1C0F2E'; const shirt = seb.primary; const hair = '#6B3F10';
+  const hx = cx - 6 + jig, hy = ry + 54; const R = 36;      // centre et rayon de la tête
+  const tx0 = cx - 6;                                       // axe du corps : même axe que la tête
+  const neckTop = hy + R - 6, shoulderY = hy + R + 8;
+  // buste
+  fillRR(shirt, tx0 - V.tw / 2, shoulderY, V.tw, S - shoulderY + 12, 22); strokeRR(outl, tx0 - V.tw / 2, shoulderY, V.tw, S - shoulderY + 12, 22, 3.5);
+  line('#212121', tx0 - V.tw / 2 + 6, S - 4, tx0 + V.tw / 2 - 6, S - 4, 5);
+  // cou
+  fillRR(skin, tx0 - 11, neckTop, 22, shoulderY - neckTop + 8, 6); strokeRR(outl, tx0 - 11, neckTop, 22, shoulderY - neckTop + 8, 6, 3);
+  fillRR('#FFFFFF', tx0 - 15, shoulderY - 2, 30, 10, 5); // col
+  // un seul bras visible, plié, main sur le genou
+  { const sx = tx0 - 8, sy = shoulderY + 12; const ex = tx0 - 14, ey = shoulderY + (S - shoulderY) * 0.6; const hx2 = tx0 - 48 - (charge ? 8 : 0), hy2 = S - 24 - (charge ? 8 : 0);
+    line(outl, sx, sy, ex, ey, 19); line(shirt, sx, sy, ex, ey, 14);
+    line(outl, ex, ey, hx2, hy2, 17); line(shirt, ex, ey, hx2, hy2, 12); circ(skin, 8, hx2, hy2); circS(outl, 8, hx2, hy2, 2.5); }
+  // tête
+  circ(skin, R, hx, hy); circS(outl, R, hx, hy, 3.5);
+  circ(skin, 8, hx + R - 6, hy + 4); circS(outl, 8, hx + R - 6, hy + 4, 2.5);       // oreille (côté arrière)
+  // cheveux : calotte et pointes, vers l'arrière
+  polyFill(hair, [[hx - R + 6, hy - 14], [hx - R + 2, hy - 34], [hx - 14, hy - R + 2], [hx - 10, hy - R - 18], [hx + 2, hy - R + 2], [hx + 14, hy - R - 22], [hx + 20, hy - R + 4], [hx + R - 2, hy - R - 8], [hx + R + 2, hy + 6], [hx + R - 10, hy - 8], [hx + 8, hy - 18], [hx - 10, hy - 12]]);
+  c.save(); c.strokeStyle = outl; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.moveTo(hx - R + 6, hy - 14); c.lineTo(hx - R + 2, hy - 34); c.lineTo(hx - 14, hy - R + 2); c.lineTo(hx - 10, hy - R - 18); c.lineTo(hx + 2, hy - R + 2); c.lineTo(hx + 14, hy - R - 22); c.lineTo(hx + 20, hy - R + 4); c.lineTo(hx + R - 2, hy - R - 8); c.lineTo(hx + R + 2, hy + 6); c.stroke(); c.restore();
+  // visage tourné vers la gauche : deux yeux côté avant, nez, bouche, joue
+  const eyeY = hy - 2;
+  if (rest || cry) { line(outl, hx - 26, eyeY, hx - 14, eyeY + 2, 3.5); line(outl, hx - 8, eyeY, hx + 4, eyeY + 2, 3.5); }
+  else {
+    oval('#FFFFFF', hx - 33, eyeY - 10, 17, 20); oval('#FFFFFF', hx - 12, eyeY - 10, 15, 20);
+    circ(outl, 5, hx - 27, eyeY + 1); circ(outl, 5, hx - 8, eyeY + 1);
+    if (warn || charge) { line(outl, hx - 36, eyeY - 14, hx - 14, eyeY - 6, 4); line(outl, hx - 14, eyeY - 6, hx + 4, eyeY - 12, 4); }
+  }
+  circ(skin, 5, hx - R + 1, hy + 8); circS(outl, 5, hx - R + 1, hy + 8, 2.2);        // nez
+  circ('rgba(255,120,140,0.55)', 7, hx - 14, hy + 14);                                // joue
+  if (charge) { line(outl, hx - 26, hy + 22, hx - 12, hy + 20, 3.5); } else if (cry) {
+    c.save(); c.strokeStyle = outl; c.lineWidth = 3.2; c.lineCap = 'round'; c.beginPath(); c.arc(hx - 19, hy + 31, 8, Math.PI * 1.12, Math.PI * 1.88); c.stroke(); c.restore();
+    line(outl, hx - 38, eyeY - 10, hx - 22, eyeY - 14, 3); line(outl, hx - 2, eyeY - 14, hx + 12, eyeY - 8, 3); // sourcils tristes
+    for (let e = 0; e < 2; e++) for (let i = 0; i < 3; i++) { // larmes qui coulent
+      const ph = (t * 1.4 + i / 3 + e * 0.17) % 1; const ex = hx - 20 + e * 18 - ph * 3; const ey = eyeY + 6 + ph * 40;
+      c.globalAlpha = 1 - ph * 0.8; circ('#4FC3F7', 3.6 - ph, ex, ey); circS('#0288D1', 3.6 - ph, ex, ey, 1.2); c.globalAlpha = 1;
+    }
+  } else line(outl, hx - 24, hy + 22, hx - 14, hy + 23, 3);
   // cuisses sur le siège, jambes qui pendent, chaussure
-  line(seb.secondary, cx + 6, S - 8, cx - 54, S - 6, 17); circ(seb.secondary, 9, cx - 54, S - 6);
-  line(seb.secondary, cx - 54, S - 4, cx - 60, S + 40, 15);
-  fillRR('#212121', cx - 80, S + 36, 32, 13, 6);
+  { const th = V.thigh, lw = 19; line(seb.secondary, cx + 6, S - 8, cx - th, S - 6, lw); circ(seb.secondary, lw * 0.55, cx - th, S - 6);
+  const dropY = Math.min(V.base + 10, floor - S - 12); line(seb.secondary, cx - th, S - 4, cx - th - 6, S + dropY, lw * 0.9);
+  fillRR('#212121', cx - th - 26, S + dropY - 4, 34, 14, 6); }
+  } // fin du personnage (absent quand la chaise est vide)
   // siège rembourré et accoudoir
   fillRR('#263238', cx - 50, S, 100, 22, 11); line('#455A64', cx - 38, S + 5, cx + 36, S + 5, 3);
   line('#455A64', cx + 14, S - 26, cx + 14, S + 2, 6); fillRR('#546E7A', cx - 24, S - 30, 46, 9, 4);
