@@ -374,23 +374,83 @@ function genSplash() {
 
 
 // ---- la tour : ascenseur (authentification, moteur qui monte, ding), rire du Concepteur, vitre brisée
-function genElevator() {
-  const n = Math.trunc(SAMPLE_RATE * 5.0);
+function genElevator() { // authentification de la clé USB : deux bips, puis « accès autorisé »
+  const n = Math.trunc(SAMPLE_RATE * 1.3);
   const buf = new Int16Array(n);
-  let ph = 0; let ph2 = 0;
   for (let i = 0; i < n; i++) {
     const t = i / SAMPLE_RATE; let v = 0;
-    if (t < 0.18 || (t > 0.30 && t < 0.48)) v += Math.sin(TAU * 1320 * t) * 0.5;               // deux bips : authentification
-    else if (t > 0.70 && t < 1.25) { const e = 1 - (t - 0.70) / 0.55; v += (Math.sin(TAU * 880 * t) + Math.sin(TAU * 1320 * t)) * 0.28 * e; } // accès autorisé
-    if (t > 1.4 && t < 4.3) {                                                                      // le moteur monte
-      const u = (t - 1.4) / 2.9; const env = Math.min(1, u / 0.15, (1 - u) / 0.15);
-      ph += (TAU * (70 + 60 * u)) / SAMPLE_RATE; ph2 += (TAU * (140 + 110 * u)) / SAMPLE_RATE;
-      v += (Math.sin(ph) * 0.5 + (Math.sin(ph2) > 0 ? 0.12 : -0.12) + (rnd() * 2 - 1) * 0.05) * env * 0.6;
-    }
-    if (t > 4.35) { const e = Math.exp(-(t - 4.35) * 5); v += Math.sin(TAU * 1046.5 * t) * 0.5 * e + Math.sin(TAU * 1568 * t) * 0.2 * e; } // ding
+    if (t < 0.18 || (t > 0.30 && t < 0.48)) v += Math.sin(TAU * 1320 * t) * 0.5;
+    else if (t > 0.70 && t < 1.25) { const e = 1 - (t - 0.70) / 0.55; v += (Math.sin(TAU * 880 * t) + Math.sin(TAU * 1320 * t)) * 0.28 * e; }
     buf[i] = toInt16(v * 18000);
   }
   return buf;
+}
+
+function genDing() {
+  const n = Math.trunc(SAMPLE_RATE * 1.2);
+  const buf = new Int16Array(n);
+  for (let i = 0; i < n; i++) { const t = i / SAMPLE_RATE; const e = Math.exp(-t * 4.5); buf[i] = toInt16((Math.sin(TAU * 1046.5 * t) * 0.5 + Math.sin(TAU * 1568 * t) * 0.2) * e * 18000); }
+  return buf;
+}
+
+// ---- trois musiques d'ascenseur synthétisées (boucles d'environ 8 à 11 s), tirées au hasard pendant la montée
+const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const INST = {
+  epiano: (f, u) => (Math.sin(TAU * f * u) + 0.5 * Math.sin(TAU * 2 * f * u) * Math.exp(-u * 6) + 0.12 * Math.sin(TAU * 3 * f * u)) * Math.exp(-u * 2.4) * (1 - Math.exp(-u * 90)),
+  bass: (f, u) => (Math.sin(TAU * f * u) + 0.3 * Math.sin(TAU * 2 * f * u)) * Math.exp(-u * 3.2) * (1 - Math.exp(-u * 120)),
+  vibes: (f, u) => (Math.sin(TAU * f * u) * (0.8 + 0.2 * Math.sin(TAU * 5.5 * u)) * Math.exp(-u * 2.4) + 0.25 * Math.sin(TAU * 3.93 * f * u) * Math.exp(-u * 9)) * (1 - Math.exp(-u * 150)),
+  flute: (f, u, d) => (Math.sin(TAU * f * u + 0.5 * Math.sin(TAU * 5 * u) * Math.min(1, u * 2)) + 0.1 * Math.sin(TAU * 2 * f * u)) * Math.min(1, u / 0.07) * Math.min(1, Math.max(0, (d - u) / 0.12 + 0.2)),
+  strings: (f, u, d) => (Math.sin(TAU * f * 0.997 * u) + Math.sin(TAU * f * 1.003 * u) + 0.4 * Math.sin(TAU * 2 * f * u)) * 0.5 * Math.min(1, u / 0.3) * Math.min(1, Math.max(0, (d - u) / 0.3 + 0.1)),
+  brush: (f, u) => (Math.random() * 2 - 1) * Math.exp(-u * 34),
+};
+function renderEvents(seconds, events) {
+  const n = Math.trunc(SAMPLE_RATE * seconds); const mix = new Float32Array(n);
+  for (const [t0, d, midi, inst, vol] of events) {
+    const f = mf(midi); const tail = inst === 'brush' ? 0.15 : inst === 'strings' || inst === 'flute' ? d + 0.3 : Math.min(2.2, d + 1.6); const i0 = Math.trunc(t0 * SAMPLE_RATE); const cnt = Math.trunc(tail * SAMPLE_RATE);
+    for (let k = 0; k < cnt; k++) { const u = k / SAMPLE_RATE; mix[(i0 + k) % n] += INST[inst](f, u, d) * vol; }
+  }
+  let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(mix[i]));
+  const buf = new Int16Array(n); const g = pk > 0 ? 0.55 / pk : 0;
+  for (let i = 0; i < n; i++) buf[i] = toInt16(mix[i] * g * 32767);
+  return buf;
+}
+/** Bossa d'hôtel : piano électrique doux, basse, balais, accords de septième, environ 90 battements par minute. */
+function genElevMusic0() {
+  const b = 60 / 90; const ev = [];
+  const bars = [{ ch: [53, 57, 60, 64], r: 41, r5: 48 }, { ch: [52, 55, 58, 62], r: 40, r5: 47 }, { ch: [50, 53, 57, 60], r: 38, r5: 45 }, { ch: [53, 55, 59, 62], r: 43, r5: 50 }];
+  bars.forEach((bar, i) => {
+    const t = i * 4 * b;
+    [0, 1.5, 2.5].forEach((q) => bar.ch.forEach((m) => ev.push([t + q * b, 0.5 * b, m, 'epiano', 0.16])));
+    ev.push([t, 1.4 * b, bar.r, 'bass', 0.55], [t + 1.5 * b, 0.9 * b, bar.r5, 'bass', 0.45], [t + 2.5 * b, 0.9 * b, bar.r, 'bass', 0.5], [t + 3.5 * b, 0.4 * b, bar.r5, 'bass', 0.35]);
+    for (let q = 0; q < 8; q++) ev.push([t + q * 0.5 * b, 0.1, 60, 'brush', q % 2 ? 0.1 : 0.2]);
+  });
+  return renderEvents(16 * b, ev);
+}
+/** Jazz muzak : vibraphone et contrebasse, léger swing. */
+function genElevMusic1() {
+  const b = 60 / 104; const ev = [];
+  const sw = (q) => (q % 1 >= 0.5 ? Math.floor(q) + 0.66 : Math.floor(q)); // croche en retard : swing
+  const bars = [{ walk: [36, 40, 43, 45], mel: [76, 79, 83, 79, 76, 72, 74, 76] }, { walk: [33, 37, 40, 43], mel: [77, 76, 73, 76, 81, 76, 73, 71] }, { walk: [38, 41, 45, 43], mel: [77, 74, 72, 74, 77, 81, 77, 74] }, { walk: [43, 47, 50, 47], mel: [79, 77, 74, 71, 74, 77, 79, 74] }];
+  bars.forEach((bar, i) => {
+    const t = i * 4 * b;
+    bar.walk.forEach((m, q) => ev.push([t + q * b, 0.9 * b, m, 'bass', 0.6]));
+    bar.mel.forEach((m, q) => ev.push([t + sw(q * 0.5) * b, 0.45 * b, m, 'vibes', q % 4 === 0 ? 0.3 : 0.22]));
+    ev.push([t, 0.4 * b, 60, 'brush', 0.12], [t + 2 * b, 0.4 * b, 60, 'brush', 0.12]);
+  });
+  return renderEvents(16 * b, ev);
+}
+/** Valse facile des années 60, en trois temps : flûte et cordes douces. */
+function genElevMusic2() {
+  const b = 60 / 98; const ev = [];
+  const bars = [{ ch: [55, 59, 62], mel: [83, 81, 79] }, { ch: [52, 55, 59], mel: [79, 76, 79] }, { ch: [57, 60, 64], mel: [81, 79, 77] }, { ch: [54, 57, 60], mel: [78, 81, 78] }];
+  bars.forEach((bar, i) => {
+    const t = i * 3 * b;
+    bar.ch.forEach((m) => ev.push([t, 3 * b, m, 'strings', 0.2]));
+    ev.push([t, 0.95 * b, bar.ch[0] - 24, 'bass', 0.5]);
+    [1, 2].forEach((q) => bar.ch.forEach((m) => ev.push([t + q * b, 0.5 * b, m, 'epiano', 0.08])));
+    bar.mel.forEach((m, q) => ev.push([t + q * b, q === 2 ? 0.9 * b : 0.75 * b, m, 'flute', 0.3]));
+  });
+  return renderEvents(12 * b, ev);
 }
 
 function genLaugh() {
@@ -424,7 +484,7 @@ function genGlass() {
 
 const GENERATORS = {
   jump: genJump, coin: genCoin, stomp: genStomp, bump: genBump, hurt: genHurt, gameOver: genGameOver,
-  elevator: genElevator, laugh: genLaugh, glass: genGlass,
+  elevator: genElevator, ding: genDing, elevMusic0: genElevMusic0, elevMusic1: genElevMusic1, elevMusic2: genElevMusic2, laugh: genLaugh, glass: genGlass,
   victory: genVictory, oink: genOink, warp: genWarp, lift: genLift, flame: genFlameWhoosh, bossHit: genBossHit,
   bossDefeated: genBossDefeated, fart: genFart, rage: genRage, debris: genDebris, pigSqueak: genPigSqueak, honk: genHonk, crash: genCrash, meow: genMeow, bark: genBark, splash: genSplash,
 };
@@ -658,6 +718,23 @@ export class RetroAudio {
   playWarp() { this._play('warp'); }
   playLift() { this._play('lift'); }
   playElevator() { this._play('elevator'); }
+  playDing() { this._play('ding'); }
+  /** Musique d'ascenseur : une des trois boucles, au hasard, pendant que la musique du jeu est coupée. */
+  playElevatorMusic() {
+    this.stopElevatorMusic();
+    if (this._muted || !this.ctx) return;
+    try {
+      const buf = this._buffer('elevMusic' + Math.floor(Math.random() * 3));
+      const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      src.connect(this.bgmGain || this.master); src.start(); this._elevSrc = src;
+    } catch { /* ignore */ }
+  }
+  stopElevatorMusic() {
+    if (!this._elevSrc) return;
+    try { this._elevSrc.stop(); } catch { /* ignore */ }
+    try { this._elevSrc.disconnect(); } catch { /* ignore */ }
+    this._elevSrc = null;
+  }
   playLaugh() { this._play('laugh'); }
   playGlass() { this._play('glass'); }
   playFlameWhoosh() { this._play('flame'); }

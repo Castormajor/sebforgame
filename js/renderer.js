@@ -465,6 +465,15 @@ export function drawWorld(ctx, engine, viewW, viewH) {
     polyStroke('#2B6F8A', dir > 0 ? [[ax - 16, ay - 14], [ax + 12, ay], [ax - 16, ay + 14]] : [[ax + 16, ay - 14], [ax - 12, ay], [ax + 16, ay + 14]], 2.5);
     text('🌀', ax - dir * 14, ay + 28, '#7CF3FF', 13, 'center'); c.globalAlpha = 1;
   }
+  if (engine.level.gurneyWarn) { // feu rouge sur le bord droit : un brancard ou l'ambulance va passer
+    const on = Math.sin(performance.now() / 70) > 0; glow(viewW - 24, GROUND_Y_REF - 30, 44, '#FF1744', on ? 0.7 : 0.2);
+    fillRR('#B71C1C', viewW - 40, GROUND_Y_REF - 52, 30, 30, 8); circ(on ? '#FF5252' : '#7F0000', 9, viewW - 25, GROUND_Y_REF - 37); text('◀', viewW - 25, GROUND_Y_REF - 70, '#FF5252', 16, 'center');
+  }
+  if (engine.alarmTimer > 0) { // alarme des caméras : cadre rouge qui pulse, décompte
+    const k = 0.18 + 0.14 * Math.sin(performance.now() / 110); c.globalAlpha = k;
+    const g = c.createRadialGradient(viewW / 2, viewH / 2, viewH * 0.3, viewW / 2, viewH / 2, viewH * 0.95); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, '#FF1744'); c.fillStyle = g; c.fillRect(0, 0, viewW, viewH); c.globalAlpha = 1;
+    fillRR('rgba(183,28,28,0.9)', viewW / 2 - 70, 64, 140, 26, 13); text('🚨 ALARME ' + Math.ceil(engine.alarmTimer) + ' s', viewW / 2, 69, '#FFFFFF', 14, 'center');
+  }
   if (engine.teleportFx > 0) { c.globalAlpha = Math.min(0.85, (engine.teleportFx / 0.6) * 0.85); fillR('#FFFFFF', 0, 0, viewW, viewH); c.globalAlpha = 1; }
   c.restore();
   if (engine.def.tower) { if (engine.elev) drawElevatorScene(engine, viewW, viewH); if (engine.winFall) drawFallScene(engine, viewW, viewH); }
@@ -498,6 +507,18 @@ function drawBuilding(x, groundY, variant) {
   fillRR(neon ? T.fill2 : defs.dark, x + defs.w / 2 - 12, groundY - 36, 24, 36, 3);
 }
 
+function drawAmbulance(car, camX) {
+  const rx = car.x - camX; const ry = car.y; const w = car.width; const h = car.height; const t = performance.now() / 1000;
+  fillRR('#FAFAFA', rx + 36, ry, w - 36, h - 10, 6); strokeRR('#90A4AE', rx + 36, ry, w - 36, h - 10, 6, 2.2); // caisson
+  fillRR('#FAFAFA', rx, ry + 16, 44, h - 26, 6); strokeRR('#90A4AE', rx, ry + 16, 44, h - 26, 6, 2.2); fillR('#81D4FA', rx + 5, ry + 21, 22, 13); // cabine
+  fillR('#E53935', rx + 36 + (w - 36) / 2 - 4, ry + 8, 8, 24); fillR('#E53935', rx + 36 + (w - 36) / 2 - 12, ry + 16, 24, 8); // croix
+  fillR('#E53935', rx + 36, ry + h - 22, w - 36, 5);
+  const on = car.siren && Math.sin(t * 18) > 0; const col = on ? '#FF1744' : '#1E88E5';
+  fillRR(car.siren ? col : '#B0BEC5', rx + 50, ry - 7, 30, 8, 3); if (car.siren) glow(rx + 65, ry - 4, 46, col, 0.5);
+  if (car.siren) text('🔔', rx + w - 16, ry - 22, '#FFD54F', 14, 'center');
+  for (const wx of [rx + 24, rx + w - 30]) { circ('#263238', 12, wx, ry + h - 10); circ('#CFD8DC', 5, wx, ry + h - 10); }
+}
+
 // Voiture (vue de profil, roule vers la gauche)
 function drawCar(car, camX) {
   if (car.kind === 'truck') { drawTruck(car, camX); return; }
@@ -505,6 +526,7 @@ function drawCar(car, camX) {
   if (car.kind === 'bigball') { drawBigBall(car, camX); return; }
   if (car.kind === 'log') { drawLogCar(car, camX); return; }
   if (car.kind === 'gurney') { drawGurney(car, camX); return; }
+  if (car.kind === 'ambulance') { drawAmbulance(car, camX); return; }
   if (car.kind === 'stone') { drawHotStone(car, camX); return; }
   const rx = car.x - camX;
   const ry = car.y;
@@ -1610,10 +1632,38 @@ function drawCoin(coin, camX) {
 }
 
 /** Ennemi écrasé : le vrai personnage, aplati dans ses propres couleurs, avec des yeux en croix. */
+function drawThief(en, camX) {
+  const rx = en.x - camX; const ry = en.y; const t = performance.now() / 1000; const fl = en.vx < 0 ? 1 : -1;
+  const run = Math.sin(t * 16 + en.id) * 3;
+  fillRR('#6D4C41', rx + 4, ry + 8, 26, 24, 5); strokeRR('#3E2723', rx + 4, ry + 8, 26, 24, 5, 2);
+  fillRR('#455A64', rx + 7, ry - 2, 20, 14, 4); strokeRR('#263238', rx + 7, ry - 2, 20, 14, 4, 2);
+  fillR('#212121', rx + 7, ry + 3, 20, 4); circ('#FFEB3B', 2.2, rx + 17 + fl * 4, ry + 5); // cagoule de voleur
+  fillR('#3E2723', rx + 8, ry + 32, 6, 6 + run * 0.3); fillR('#3E2723', rx + 20, ry + 32, 6, 6 - run * 0.3);
+  const kx = rx + 17 - fl * 18; const ky = ry + 14 + run * 0.4; // sa petite clé, bien visible
+  fillRR('#37474F', kx - 5, ky - 3, 10, 7, 2); fillR('#B0BEC5', kx + 5 * -fl, ky - 1, 4, 3); circ('#69F0AE', 1, kx - 2, ky);
+  glow(kx, ky, 12, '#40C4FF', 0.35);
+}
+
 function drawEnemy(enemy, camX) {
   if (!enemy.isSquished) {
     drawEnemyInner(enemy, camX);
-    if (enemy.shoots && enemy.warn) { const ex = enemy.x - camX + enemy.width / 2; glow(ex, enemy.y + enemy.height, 30, '#FF1744', Math.trunc(performance.now() / 90) % 2 ? 0.8 : 0.3); }
+    if (enemy.twoStomp) { // robot blindé : liseré d'acier, deux sauts pour le battre
+      const rx = enemy.x - camX; const w = enemy.width;
+      strokeRR('#B0BEC5', rx - 2, enemy.y - 2, w + 4, enemy.height + 4, 7, 2.2); fillR('#78909C', rx + w / 2 - 8, enemy.y - 6, 16, 4);
+      if (enemy.stunTimer > 0) for (let i = 0; i < 3; i++) { const a = enemy.animTimer * 5 + i * 2.09; circ('#FFEB3B', 3.5, rx + w / 2 + Math.cos(a) * 16, enemy.y - 10 + Math.sin(a) * 5); }
+    }
+    if (enemy.beam && enemy.beamAng !== undefined) { // faisceau de la caméra de surveillance
+      const cx = enemy.x - camX + 22; const cy = enemy.y + 14 + Math.sin(performance.now() / 1000 * 2 + enemy.id) * 3;
+      const a = enemy.beamAng; const L = 300; const w = 0.2;
+      const p1 = [cx + Math.sin(a - w) * L, cy + Math.cos(a - w) * L]; const p2 = [cx + Math.sin(a + w) * L, cy + Math.cos(a + w) * L];
+      c.globalAlpha = 0.22; polyFill('#FFF59D', [[cx, cy], p1, p2]); c.globalAlpha = 0.5; line('#FFF59D', cx, cy, cx + Math.sin(a) * L, cy + Math.cos(a) * L, 1.2); c.globalAlpha = 1;
+    }
+    if (enemy.guard) { const rx = enemy.x - camX; circ(Math.sin(performance.now() / 90) > 0 ? '#FF1744' : '#FFEBEE', 5, rx + enemy.width / 2, enemy.y - 6); }
+    if (enemy.shoots && enemy.warn && enemy.aim) { // ligne de visée figée : on peut s'écarter
+      const ax = enemy.x - camX + enemy.width / 2; const ay = enemy.y + enemy.height;
+      line('rgba(255,23,68,0.55)', ax, ay, ax + enemy.aim.x * 260, ay + enemy.aim.y * 260, 1.6);
+    }
+    if ((enemy.shoots || enemy.thrower) && enemy.warn) { const ex = enemy.x - camX + enemy.width / 2; glow(ex, enemy.y + enemy.height, 30, '#FF1744', Math.trunc(performance.now() / 90) % 2 ? 0.8 : 0.3); }
     return;
   }
   const rx = enemy.x - camX; const foot = enemy.y + enemy.height; const w = enemy.width;
@@ -1642,6 +1692,7 @@ function drawEnemyInner(enemy, camX) {
     return;
   }
 
+  if (enemy.skin === 'thief') { drawThief(enemy, camX); return; }
   if (enemy.skin === 'suit') { drawSuit(enemy, camX); return; }
   if (enemy.skin === 'cleanbot') { drawCleanBot(enemy, camX); return; }
   if (enemy.skin === 'printer') { drawPrinterMon(enemy, camX); return; }
@@ -3270,6 +3321,12 @@ function drawProjectile(proj, camX) {
     }
     return;
   }
+  if (proj.skin === 'syringe') {
+    c.save(); c.translate(rx, proj.y); c.rotate(Math.atan2(proj.vy, proj.vx));
+    fillRR('#ECEFF1', -9, -3, 14, 6, 2); strokeRR('#78909C', -9, -3, 14, 6, 2, 1.2); fillR('#E53935', -6, -1.5, 8, 3); line('#B0BEC5', 5, 0, 12, 0, 1.6); line('#455A64', -9, 0, -13, 0, 2);
+    c.restore();
+    return;
+  }
   if (proj.skin === 'bone') {
     c.save(); c.translate(rx, proj.y); c.rotate(proj.x * 0.05);
     line('#ECEFF1', -9, 0, 9, 0, 4); circ('#ECEFF1', 3.4, -9, -2); circ('#ECEFF1', 3.4, -9, 2); circ('#ECEFF1', 3.4, 9, -2); circ('#ECEFF1', 3.4, 9, 2);
@@ -4311,7 +4368,7 @@ function drawTowerKeys(level, camX, viewW, engine) {
   for (const k of level.keys) {
     const rx = k.x - camX; if (rx < -60 || rx > viewW + 60) continue;
     const bob = Math.sin(t * 2.6 + k.id) * 4;
-    if (k.got) continue;
+    if (k.got || !k.dropped) continue;
     glow(rx, k.y + bob, 36, '#40C4FF', 0.5);
     fillRR('#37474F', rx - 12, k.y - 9 + bob, 24, 18, 3); strokeRR('#80D8FF', rx - 12, k.y - 9 + bob, 24, 18, 3, 2);
     fillR('#B0BEC5', rx + 12, k.y - 5 + bob, 9, 10); fillR('#263238', rx + 15, k.y - 2 + bob, 2, 2); fillR('#263238', rx + 15, k.y + 2 + bob, 2, 2);
@@ -4347,10 +4404,23 @@ function drawClues(level, camX, viewW) {
     text(locked ? '🔒' : cl.got ? String(cl.digit) : '?', rx, cl.y - 7 + bob, locked ? '#37474F' : '#37474F', 24, 'center');
     c.globalAlpha = 1;
   }
+  for (const d of level.decoys || []) { // faux indices : papier banal, bord orangé
+    const rx = d.x - camX; if (rx < -80 || rx > viewW + 80) continue;
+    const bob = Math.sin(t * 2.2 + d.id) * 4;
+    if (d.got) c.globalAlpha = 0.3; else glow(rx, d.y + bob, 36, '#FFAB91', 0.3);
+    fillRR('#FFFDE7', rx - 20, d.y - 20 + bob, 40, 40, 4); strokeRR('#FF8A65', rx - 20, d.y - 20 + bob, 40, 40, 4, 3);
+    text(d.got ? '✗' : '?', rx, d.y - 7 + bob, '#BF360C', 24, 'center');
+    c.globalAlpha = 1;
+  }
   // le code en cours, en haut de l'écran : chaque case a la couleur de son papier
   const bx = viewW / 2 - 78;
   fillRR('rgba(30,40,50,0.85)', bx, 100, 156, 26, 13); strokeRR('#FFC107', bx, 100, 156, 26, 13, 1.6);
   level.clues.forEach((q, i) => { circ(q.got ? CLUE_COLS[q.idx ?? i] : '#546E7A', 9, bx + 26 + i * 35, 113); text(q.got ? String(q.digit) : '_', bx + 26 + i * 35, 106, q.got ? '#111' : '#CFD8DC', 14, 'center'); });
+  if (level.sheetShown && level.order) { // la feuille du boss : l'ordre de saisie reste affiché toute la partie
+    const by = 130; fillRR('rgba(30,40,50,0.85)', bx, by, 156, 24, 12); strokeRR('#FFEB3B', bx, by, 156, 24, 12, 1.4);
+    text('SAISIE', bx + 8, by + 6, '#FFEB3B', 9, 'left');
+    level.order.forEach((ci, i) => { circ(CLUE_COLS[ci], 7, bx + 64 + i * 27, by + 12); text(String(i + 1), bx + 64 + i * 27, by + 5, '#111', 10, 'center'); });
+  }
 }
 
 function drawSuit(en, camX) {
@@ -4938,10 +5008,10 @@ function drawPatrolRobot(en, camX) { // robot patrouilleur : visière rouge
 /** Cabine d'ascenseur plein écran : authentification de la clé USB, montée, « ding ». */
 function drawElevatorScene(engine, viewW, viewH) {
   const e = engine.elev; const t = e.t;
-  const a = t < 0.4 ? t / 0.4 : t < 4.4 ? 1 : Math.max(0, 1 - (t - 4.4) / 0.6);
+  const a = t < 0.4 ? t / 0.4 : t < 9.4 ? 1 : Math.max(0, 1 - (t - 9.4) / 0.6);
   if (a <= 0) return;
   c.save(); c.globalAlpha = a;
-  const shake = t > 1.6 && t < 4.2 ? Math.sin(t * 60) * 1.2 : 0;
+  const shake = t > 1.6 && t < 9.2 ? Math.sin(t * 60) * 0.9 : 0;
   c.translate(shake, 0);
   const g = c.createLinearGradient(0, 0, viewW, 0); g.addColorStop(0, '#78909C'); g.addColorStop(0.5, '#CFD8DC'); g.addColorStop(1, '#78909C'); c.fillStyle = g; c.fillRect(-10, 0, viewW + 20, viewH);
   for (let x = 0; x < viewW; x += 90) fillR('rgba(0,0,0,0.12)', x, 0, 3, viewH);
@@ -4951,7 +5021,7 @@ function drawElevatorScene(engine, viewW, viewH) {
   // afficheur d'étage
   const dispW = 150; const dx = viewW / 2 - dispW / 2;
   fillRR('#0A1218', dx, 18, dispW, 64, 8); strokeRR('#546E7A', dx, 18, dispW, 64, 8, 3);
-  const asc = t > 1.7 && t < 4.3; const shown = t < 2.9 ? e.from : (t < 3.9 ? (e.to > e.from ? e.from + 0.5 : e.from) : e.to);
+  const asc = t > 1.7 && t < 9.3; const shown = t < 4.6 ? e.from : (t < 7.4 ? (e.to > e.from ? e.from + 0.5 : e.from) : e.to);
   const label = Number.isInteger(shown) ? String(shown) : `${e.from}→${e.to}`;
   text(label, viewW / 2, 26, '#FF9100', 40, 'center');
   text(asc ? (Math.trunc(t * 4) % 2 ? '▲' : '△') : '•', dx + 20, 32, '#FF9100', 22, 'center');
@@ -4965,8 +5035,9 @@ function drawElevatorScene(engine, viewW, viewH) {
   // le héros dans la cabine
   const hero = engine.hero; const hw = 46; const hh = 70;
   if (hero) drawCartoonHero(hero, viewW * 0.34, fy - hh + 6, hw, hh, { walk: 0, airborne: false, vy: 0, sleeping: false, rage: false, pColor: hero.primary, sColor: hero.secondary });
+  if (t > 1.5 && t < 9.2) for (let k = 0; k < 3; k++) { const u = ((t * 0.35 + k / 3) % 1); text(k % 2 ? '♫' : '♪', viewW * (0.2 + k * 0.25) + Math.sin(t * 2 + k) * 10, viewH * 0.5 - u * 110, 'rgba(38,50,56,' + (0.55 * (1 - u)).toFixed(2) + ')', 22, 'center'); } // musique d'ascenseur
   // « ding » : flash blanc très court
-  if (t > 4.3 && t < 4.5) { c.globalAlpha = 0.35; fillR('#FFFFFF', -10, 0, viewW + 20, viewH); }
+  if (t > 9.3 && t < 9.5) { c.globalAlpha = 0.35; fillR('#FFFFFF', -10, 0, viewW + 20, viewH); }
   c.restore();
 }
 

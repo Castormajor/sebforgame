@@ -31,6 +31,8 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+const ELEV_MOVE_T = 9.4; const ELEV_END_T = 10.0; // la scène dure 10 s (ding à 9,4 s)
+
 export class GameEngine {
   /**
    * @param hero      objet héros (voir heroes.js)
@@ -48,7 +50,8 @@ export class GameEngine {
     this.towerCp = opts.towerCp || 0; this.onCheckpoint = opts.onCheckpoint || null; this.onShield = opts.onShield || null;
     this.concAbsorb = opts.concAbsorb !== false; this.concMob = opts.concMob || 2; this.concPhase2 = opts.concPhase2 !== false; this.concRestP1 = opts.concRestP1 || 1.6; this.concRestP2 = opts.concRestP2 || 1.1; this.onBossWord = opts.onBossWord || null; this.bossTry = 0; this._bossInit = null; // Concepteur : réglages de la v2.27 (mode enfant : comportement d'origine) // Concepteur : absorbe une vie perdue par le joueur ; mobilité (×1 = d'origine)
     this.towerTest = !!opts.towerTest; // page de test : démarre directement au combat du Concepteur
-    this.towerStarsOk = !!opts.towerStarsOk; // 42 étoiles obtenues ? (lu par main.js)
+    this.towerStarsOk = !!opts.towerStarsOk; // assez d'étoiles ? (valeur de départ, pour les tests)
+    this.towerStarsCheck = opts.towerStarsCheck || null; // relu au moment de l'ascenseur : les étoiles gagnées pendant la partie comptent
     this.timeLimit = 240; // 4 minutes par monde (hors mode enfant et hors niveau 15)
     this.timeLeft = this.timeLimit;
     this.timeUp = false;
@@ -198,7 +201,7 @@ export class GameEngine {
       this.levelAnnouncementTimer = this.def.announceTime || 3.2;
     }
     this.levelTime = 0;
-    this.keypadOpen = false; this.keypadOk = false; this.keypadErr = 0; this.alarmTimer = 0;
+    this.keypadOpen = false; this.keypadOk = false; this.keypadErr = 0; this.alarmTimer = 0; this.alarmCool = 0; this.alarmGuardT = 0; this.guardId = 96000;
     this.lvlStats = { flame: 0, slip: 0, stomps: 0, bossHits: 0, codeErr: 0, deaths: 0, objects: 0 };
     this.objGoalHit = false; this.objGoalDelay = 0;
     // objectifs, flèche, vortex et voile blanc repartent de zéro à chaque monde (le moteur est réutilisé d'un monde à l'autre)
@@ -806,14 +809,17 @@ export class GameEngine {
     const alive = this.status === GameStatus.PLAYING && !p.isDead;
 
     // Circulation : tant que le joueur est dans une zone de passage, des voitures arrivent par la droite
+    lvl.gurneyWarn = false;
     if (alive) {
       for (const z of lvl.trafficZones) {
         if (pcx < z.from * TILE_SIZE || pcx > z.to * TILE_SIZE) continue;
         z.timer -= dt;
+        if (z.kind === 'gurney' && z.timer > 0 && z.timer < 1.0) lvl.gurneyWarn = true; // feu rouge : un brancard arrive
+        if (z.kind === 'ambulance' && z.timer > 0 && z.timer < 1.2) lvl.gurneyWarn = true;
         if (z.timer > 0) continue;
         z.timer = z.interval * (0.8 + this.grnd() * 0.5);
         z.count = (z.count ?? 0) + 1;
-        const vac = z.kind === 'vacuum' || z.kind === 'stone' || z.kind === 'gurney' || z.kind === 'bigball'; // petits mobiles : aspirateur robot (maison), pierre chaude (soins)
+        const vac = z.kind === 'vacuum' || z.kind === 'stone' || z.kind === 'gurney' || z.kind === 'bigball' || z.kind === 'ambulance'; // petits mobiles : aspirateur robot (maison), pierre chaude (soins)
         const truck = !vac && z.count % 2 === 0; // une voiture, un camion, une voiture…
         const speed = (z.speed + this.grnd() * (vac ? 30 : 70)) * (truck ? 1.12 : 1);
         const color = CAR_COLORS[Math.floor(this.grnd() * CAR_COLORS.length)];
@@ -828,6 +834,13 @@ export class GameEngine {
     const pb = p.bounds();
     for (const car of lvl.cars) {
       if (!car.active) continue;
+      if (car.kind === 'ambulance') { // ambulance : roule doucement, sirène et cloche, puis fonce un instant
+        car.t = (car.t ?? 0) + dt; car.baseV = car.baseV ?? car.vx; const ph = car.t % 5;
+        car.siren = ph > 2.4; car.rush = ph > 3.3 && ph < 4.5;
+        if (car.siren && !car.sirenPlayed) { car.sirenPlayed = true; this.audio.playBump?.(); }
+        if (!car.siren) car.sirenPlayed = false;
+        car.vx = car.baseV * (car.rush ? 2.7 : 1);
+      }
       car.x += car.vx * dt;
       car.wheel += dt * 14;
       if (car.x < this.cameraX - 320) { car.active = false; continue; }
@@ -853,6 +866,7 @@ export class GameEngine {
         if (p.invincibilityTimer > 0) { p.vy = -380; p.vx = -240; p.isGrounded = false; }
       }
     }
+    if (lvl.arena && p.x > lvl.arena.left - 40) for (const cr of lvl.cars) if ((cr.kind === 'gurney' || cr.kind === 'ambulance') && cr.x > this.cameraX + this.viewW) cr.active = false; // rien ne roule hors écran pendant le combat de boss (étoile « sans être touché »)
     lvl.cars = lvl.cars.filter((c) => c.active);
 
     // Candélabres : alerte (1 s) puis chute vers le joueur
@@ -1430,7 +1444,7 @@ export class GameEngine {
 
         const playerFoot = p.y + p.height;
         const isDownwardStomp = p.vy > 0 && (playerFoot - enemy.y) < 24 && enemy.type !== EnemyType.SHOOTER;
-        if (isDownwardStomp && enemy.skin === 'golem' && !(enemy.stunTimer > 0)) { // golem de roche : 1er saut = étourdi, 2e saut = il s'écroule
+        if (isDownwardStomp && (enemy.skin === 'golem' || enemy.twoStomp) && !(enemy.stunTimer > 0)) { // golem de roche : 1er saut = étourdi, 2e saut = il s'écroule
           enemy.stunTimer = 2.2; p.vy = -750; this.score += 100; this.audio.playStomp();
           this.floatingTexts.push(new FloatingText(enemy.x, enemy.y - 18, 'ÉTOURDI ! saute encore', '#FFCA28'));
           continue;
@@ -1443,8 +1457,10 @@ export class GameEngine {
           this.score += 200;
           this.coinCount++; this.lvlStats.stomps++;
           this.audio.playStomp();
-        } else if (enemy.skin === 'golem' && enemy.stunTimer > 0) {
-          // golem étourdi : inoffensif, le deuxième saut l'écroule
+        } else if ((enemy.skin === 'golem' || enemy.twoStomp) && enemy.stunTimer > 0) {
+          // golem ou robot blindé étourdi : inoffensif, le deuxième saut l'écroule
+        } else if (enemy.thief) {
+          // le faux robot voleur ne fait pas de mal : il fuit
         } else if (p.invincibilityTimer <= 0 && !p.isDead) {
           this.takeHeartDamage();
         }
@@ -1482,17 +1498,44 @@ export class GameEngine {
         this.level.embers.push({ x: en.x + en.width / 2, y: en.y + en.height, t: 1.0 });
       }
     }
-    if (en.shoots && !stunned) { // drone de la tour : signal clignotant 0,7 s, puis tir visé
+    if (en.shoots && !stunned) { // drone de la tour : il vise une seule fois, clignote 0,7 s, puis tire droit sur la ligne tracée (on peut l'éviter)
       if (Math.abs(dx) < 520 && !p.isDead) {
         en.cd = (en.cd ?? 1.5 + (en.id % 3) * 0.5) - dt;
         en.warn = en.cd < 0.7 && en.cd > 0;
+        if (en.warn && !en.aim) {
+          const ax = (p.x + p.width / 2) - (en.x + en.width / 2); const ay = (p.y + p.height / 2) - (en.y + en.height / 2); const d = Math.hypot(ax, ay) || 1;
+          en.aim = { x: ax / d, y: ay / d };
+        }
         if (en.cd <= 0) {
           en.cd = 3.2; en.warn = false;
-          const ax = (p.x + p.width / 2) - (en.x + en.width / 2); const ay = (p.y + p.height / 2) - (en.y + en.height / 2); const d = Math.hypot(ax, ay) || 1;
-          this.projectiles.push(new EnemyProjectile({ id: this.projectileIdCounter++, x: en.x + en.width / 2, y: en.y + en.height, vx: ax / d * 230, vy: ay / d * 230, radius: 7, skin: 'bolt' }));
+          const a = en.aim || { x: 0, y: 1 }; en.aim = null;
+          this.projectiles.push(new EnemyProjectile({ id: this.projectileIdCounter++, x: en.x + en.width / 2, y: en.y + en.height, vx: a.x * 230, vy: a.y * 230, radius: 7, skin: 'bolt' }));
           this.audio.playBump();
         }
+      } else { en.warn = false; en.aim = null; }
+    }
+    if (en.beam && !this.kid && !en.isSquished) { // caméra de surveillance : le faisceau balaie le sol, être repéré = alarme
+      en.beamT = (en.beamT ?? en.id) + dt; en.beamAng = Math.sin(en.beamT * 0.95) * 0.72;
+      if (!p.isDead && this.alarmTimer <= 0 && this.alarmCool <= 0) {
+        const cx = en.x + 22; const cy = en.y + 14; const ddx = p.x + p.width / 2 - cx; const ddy = p.y + p.height / 2 - cy;
+        if (ddy > 0 && Math.hypot(ddx, ddy) < 300 && Math.abs(Math.atan2(ddx, ddy) - en.beamAng) < 0.2) this.startAlarm();
+      }
+    }
+    if (en.thrower && !stunned) { // infirmière lanceuse : clignote, puis lance une seringue en cloche vers le joueur
+      if (Math.abs(dx) < 480 && Math.abs(dx) > 130 && !p.isDead) {
+        en.cd = (en.cd ?? 1.4 + (en.id % 3) * 0.5) - dt;
+        en.warn = en.cd < 0.7 && en.cd > 0;
+        if (en.cd <= 0) {
+          en.cd = 3.4; en.warn = false;
+          this.projectiles.push(new EnemyProjectile({ id: this.projectileIdCounter++, x: en.x + en.width / 2, y: en.y + 6, vx: Math.max(-310, Math.min(310, dx / 0.9)), vy: -380, g: 900, radius: 6, skin: 'syringe' }));
+          this.audio.playBump?.();
+        }
       } else en.warn = false;
+    }
+    if (en.guard && !stunned) en.vx = (dx >= 0 ? 1 : -1) * 105;
+    if (en.thief && !stunned) { // faux robot voleur : il file loin du joueur
+      const d = en.x - p.x;
+      en.vx = Math.abs(d) < 380 ? (d >= 0 ? 135 : -135) : Math.sign(en.vx || 1) * 45;
     }
   }
 
@@ -2829,7 +2872,7 @@ export class GameEngine {
     const p = this.player;
     if (this.lives > 0) {
       this.hearts = 5;
-      if (this.def.tower) { const fl = this.level.floors[this.floorIdx]; p.reset((fl.from + 2) * TILE_SIZE, GROUND_Y - 60); } // retour à l'arrivée de l'ascenseur de l'étage
+      if (this.def.tower) { const fl = this.level.floors[this.floorIdx]; p.reset((fl.from + 2) * TILE_SIZE, GROUND_Y - 60); if (this.floorIdx < 4) this.assignKeyCarrier(this.floorIdx); } // retour à l'arrivée de l'ascenseur de l'étage ; le porteur de la clé est retiré au sort
       else p.reset(p.lastSafeX, p.lastSafeY);
       p.invincibilityTimer = 2.0;
       p.lifeLostPopupTimer = 1.8;
@@ -3141,17 +3184,27 @@ export class GameEngine {
 
   // ---------------------------------------------------------------- La Tour du Concepteur
   /** Le bouclier d'étoiles protège le Concepteur tant que le joueur n'a pas assez d'étoiles (jamais en mode enfant). */
-  shieldActive() { return !!this.def.tower && !this.kid && !this.towerStarsOk; }
+  shieldActive() { return !!this.def.tower && !this.kid && !(this.towerStarsCheck ? this.towerStarsCheck() : this.towerStarsOk); }
 
   setupTower() {
     const L = this.level; const T = TILE_SIZE;
     if (L.boss) L.boss.tower = true;
     const cp = Math.max(0, Math.min(3, this.towerCp || 0)); // étage de reprise (0 à 2 en pratique)
-    L.keys.forEach((k) => { k.got = k.floor < cp; });
+    L.keys.forEach((k) => { k.got = k.floor < cp; k.dropped = false; k.carrier = null; });
+    this.assignKeyCarrier(cp);
     this.floorIdx = cp;
     if (cp > 0) this.player.reset((L.floors[cp].from + 2) * T, GROUND_Y - 60);
     this.levelAnnouncementMessage = `ÉTAGE ${cp} · ${L.floors[cp].name}`; this.levelAnnouncementTimer = 2.6;
     if (this.towerTest) { L.keys.forEach((k) => { k.got = true; }); this.arriveFloor(4, false); }
+  }
+
+  /** Tire au sort l'ennemi qui porte la clé USB de l'étage f (jamais un volant, un robot blindé ni le faux voleur). */
+  assignKeyCarrier(f) {
+    const L = this.level; const T = TILE_SIZE; const fl = L.floors[f]; const k = L.keys.find((q) => q.floor === f);
+    if (!k || k.got || k.dropped || !fl) return;
+    const pool = L.enemies.filter((e) => e.isAlive && !e.isSquished && !e.thief && !e.twoStomp && (e.type === EnemyType.GROUND_WALKER || e.type === EnemyType.FROG) && e.x >= fl.from * T && e.x < fl.to * T);
+    if (pool.length) { k.carrier = pool[Math.floor(Math.random() * pool.length)].id; return; }
+    const el = L.elevators[f]; k.carrier = null; k.dropped = true; k.x = (el ? el.x - 60 : (fl.to - 9) * T); k.y = GROUND_Y - 22; // plus aucun ennemi : la clé traîne près de l'ascenseur
   }
 
   keysGot() { return this.level.keys.filter((k) => k.got).length; }
@@ -3159,7 +3212,7 @@ export class GameEngine {
   /** Pourquoi l'ascenseur de l'étage f reste fermé (null = prêt). */
   elevatorRejection(f) {
     const L = this.level;
-    if (!this.kid && !L.keys.find((k) => k.floor === f)?.got) return `Ascenseur verrouillé : trouve la clé USB de l'étage (${this.keysGot()}/4)`;
+    if (!this.kid && !L.keys.find((k) => k.floor === f)?.got) return `Ascenseur verrouillé : la clé USB est cachée dans un des ennemis (${this.keysGot()}/4)`;
     if (f === 3 && L.boss.state !== BossPigState.DEFEATED) return "L'IA bloque l'ascenseur : bats-la d'abord !";
     return null;
   }
@@ -3171,8 +3224,19 @@ export class GameEngine {
     if (this.ticGravT > 0) this.ticGravT -= dt;
     this.roomGrav = this.ticGravT > 0 ? 1.7 : 1; // tic « gravité ×2 » du Concepteur
     // clés USB (une par étage de 0 à 3)
+    for (const k of L.keys) { // la clé tombe quand son porteur est vaincu
+      if (k.got || k.dropped || k.carrier == null) continue;
+      const e = L.enemies.find((q) => q.id === k.carrier);
+      if (e && (!e.isAlive || e.isSquished)) {
+        k.dropped = true; k.x = e.x + e.width / 2; k.y = GROUND_Y - 22;
+        this.floatingTexts.push(new FloatingText(k.x - 40, k.y - 40, '🔑 La clé USB !', '#80D8FF'));
+      }
+    }
+    for (const e of L.enemies) { // le faux voleur : message une seule fois
+      if (e.thief && !e.said && (!e.isAlive || e.isSquished)) { e.said = true; this.floatingTexts.push(new FloatingText(e.x - 20, e.y - 20, 'Fausse clé !', '#FF8A80')); }
+    }
     for (const k of L.keys) {
-      if (k.got || k.floor !== this.floorIdx) continue;
+      if (k.got || !k.dropped || k.floor !== this.floorIdx) continue;
       if (overlaps(p.bounds(), { left: k.x - 22, right: k.x + 22, top: k.y - 22, bottom: k.y + 22 })) {
         k.got = true; this.score += 300; this.audio.playCoin();
         this.floatingTexts.push(new FloatingText(k.x - 40, k.y - 30, `🔑 CLÉ USB ${this.keysGot()}/4`, '#80D8FF'));
@@ -3221,6 +3285,7 @@ export class GameEngine {
     p.invincibilityTimer = 1.0;
     this.cameraX = fl.from * T;
     this.levelAnnouncementMessage = `ÉTAGE ${f} · ${fl.name}`; this.levelAnnouncementTimer = 2.8;
+    if (f < 4) this.assignKeyCarrier(f);
     if (f === 4) {
       L.boss = L.bossC; L.arena = L.arenaC; L.boss.tower = true;
       if (this.kid) { L.boss.health = 5; L.boss.maxHealth = 5; } // mode enfant : le Concepteur garde ses 5 coups d'origine
@@ -3245,9 +3310,9 @@ export class GameEngine {
     const L = this.level; const p = this.player; const T = TILE_SIZE;
     if (this.elev) {
       const e = this.elev; e.t += dt;
-      if (!e.snd) { e.snd = true; this.audio.playElevator?.(); }
-      if (!e.moved && e.t >= 4.4) { e.moved = true; this.arriveFloor(e.to, e.refused); }
-      if (e.t >= 5.0) this.elev = null;
+      if (!e.snd) { e.snd = true; this.audio.stopBgm?.(); this.audio.playElevator?.(); this.audio.playElevatorMusic?.(); } // musique du jeu coupée, musique d'ascenseur
+      if (!e.moved && e.t >= ELEV_MOVE_T) { e.moved = true; this.audio.stopElevatorMusic?.(); this.audio.playDing?.(); this.arriveFloor(e.to, e.refused); if (!e.refused) this.audio.startBgm?.(); }
+      if (e.t >= ELEV_END_T) this.elev = null;
       return;
     }
     if (this.refusal) {
@@ -3299,10 +3364,43 @@ export class GameEngine {
 
   closeKeypad() { this.keypadOpen = false; }
 
+  // ---------------------------------------------------------------- bureau : alarme des caméras (10 s, robots de sécurité)
+  startAlarm() {
+    this.alarmTimer = 10; this.alarmGuardT = 0.8; this.audio.playBump?.();
+    this.floatingTexts.push(new FloatingText(this.player.x - 60, this.player.y - 40, '🚨 REPÉRÉ ! Les robots arrivent', '#FF5252'));
+  }
+
+  updateAlarm(dt) {
+    if (this.alarmCool > 0) this.alarmCool -= dt;
+    if (this.alarmTimer <= 0) return;
+    const L = this.level; const p = this.player; const T = TILE_SIZE;
+    this.alarmTimer -= dt; this.alarmGuardT -= dt;
+    if (this.alarmTimer > 0 && Math.trunc(this.alarmTimer * 2) !== Math.trunc((this.alarmTimer + dt) * 2) && Math.trunc(this.alarmTimer * 2) % 2 === 0) this.audio.playBump?.();
+    const guards = L.enemies.filter((g) => g.guard && g.isAlive && !g.isSquished);
+    if (this.alarmTimer > 0 && this.alarmGuardT <= 0 && guards.length < 4) {
+      const side = Math.random() < 0.5 ? -1 : 1; const lim = L.arena ? L.arena.left - 80 : L.levelWidth - 200;
+      let x = p.x + side * 520; if (x < 120 || x > lim) x = p.x - side * 520; x = Math.max(120, Math.min(lim, x));
+      const g = new Enemy({ id: this.guardId++, x, y: GROUND_Y - 42, vx: side * -105, type: EnemyType.GROUND_WALKER, skin: 'robot' }); g.guard = true;
+      L.enemies.push(g); this.alarmGuardT = 2.0;
+    }
+    if (this.alarmTimer <= 0) { // fin d'alarme : les robots de sécurité repartent
+      this.alarmTimer = 0; this.alarmCool = 3;
+      for (const g of L.enemies) if (g.guard && g.isAlive) { g.isAlive = false; for (let i = 0; i < 6; i++) this.particles.push(new Particle(g.x + 20, g.y + 20, Math.random() * 120 - 60, -Math.random() * 100, '#B0BEC5', 0.5, 5)); }
+    }
+  }
+
   // ---------------------------------------------------------------- bureau : indices du code
   updateOffice(dt) {
     const L = this.level; const p = this.player; const ms = this.def.mission;
     if (!L.clues || !ms || p.isDead) return;
+    this.updateAlarm(dt);
+    for (const d of L.decoys || []) { // faux indices : une blague, aucun chiffre
+      if (d.got) continue;
+      if (overlaps(p.bounds(), { left: d.x - 26, right: d.x + 26, top: d.y - 30, bottom: d.y + 30 })) {
+        d.got = true; this.audio.playBump?.();
+        this.floatingTexts.push(new FloatingText(d.x - 70, d.y - 40, `📄 Faux indice : ${d.msg}`, '#FFAB91'));
+      }
+    }
     if (L.boss && L.boss.state === BossPigState.DEFEATED && !L.sheetShown) {
       L.sheetShown = true; this.audio.playCoin();
       this.floatingTexts.push(new FloatingText(L.boss.x - 40, L.boss.y - 20, '📄 LE BOSS A LÂCHÉ LA FEUILLE : ' + (L.order || []).map((i) => ['🟥', '🟦', '🟩', '🟨'][i]).join(''), '#FFEB3B'));
@@ -3414,6 +3512,7 @@ export class GameEngine {
       totalPigs: this.levelTotalPigs,
       livesLost: this.lvlStats.deaths,
       time: this.levelTime,
+      kid: !!this.kid,
       ...this.lvlStats,
       seed: this.seed,
     });

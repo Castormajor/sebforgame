@@ -7,7 +7,7 @@ import { APP_VERSION, APP_DATE } from './version.js';
 import { TRACKS, WORLD_LABELS } from './music.js';
 import { SpeechHelper } from './speech.js';
 import {
-  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, objectiveRatio, isDevMode, setDevMode, getOrCreateReward, rewardCode, levelStars, heroSummary, towerStars,
+  LEVELS, TEASERS, levelInfo, starLabels, loadProgress, recordLevel, recordScore, objectiveRatio, isDevMode, setDevMode, getOrCreateReward, rewardCode, levelStars, heroSummary, towerStars, starSlots,
   saveProgress, isLevelUnlocked, encodeDefi, decodeDefi, formatTime,
 } from './progress.js';
 import { drawShareCard, canvasToBlob, nativeShare, copyText } from './share.js';
@@ -99,6 +99,8 @@ function syncKid() {
 }
 function toggleKid() {
   audio.unlock();
+  // Dans la Tour du Concepteur le mode est figé : on ne peut pas le basculer en plein combat pour obtenir le bon
+  if (running && engine && engine.def && engine.def.tower) { toast('🔒 Mode figé pendant la Tour du Concepteur', { duration: 2200 }); return; }
   kidMode = !kidMode;
   if (typeof engine !== 'undefined' && engine) engine.kid = kidMode;
   try { localStorage.setItem(KID_KEY, kidMode ? '1' : '0'); } catch { /* ignore */ }
@@ -151,6 +153,7 @@ function pauseRecap(e) {
       case 'noDeath': good = st.deaths === 0; state = good ? 'aucune vie perdue' : 'raté'; break;
       case 'stomps': good = true; state = `${st.stomps}/${t3.value}`; if (st.stomps >= t3.value) state += ' ✔'; break;
       case 'bossClean': good = st.bossHits === 0; state = good ? 'aucun coup reçu' : 'raté'; break;
+      case 'bossHitsMax': good = st.bossHits <= t3.value; state = good ? `${st.bossHits} touche${st.bossHits > 1 ? 's' : ''} sur ${t3.value} permise${t3.value > 1 ? 's' : ''}` : 'raté'; break;
       case 'flame': good = st.flame === 0; state = good ? 'aucune flamme touchée' : 'raté'; break;
       case 'slip': good = st.slip === 0; state = good ? 'aucune glissade' : 'raté'; break;
       case 'codeErr': good = st.codeErr === 0; state = good ? 'aucune erreur' : 'raté'; break;
@@ -159,11 +162,11 @@ function pauseRecap(e) {
     const done = t3.type === 'stomps' && st.stomps >= t3.value;
     third = row(done ? '✅' : (good ? '⬜' : '❌'), `3. ${t3.label} : ${state}`);
   }
-  const stars = [
-    row('⬜', tower ? `1. Battre le Concepteur` : '1. Finir le niveau'),
+  const stars = (tower ? [row('⬜', '1. Battre le Concepteur')] : [
+    row('⬜', '1. Finir le niveau'),
     row(ok(e.objReached()), `2. Ramasser ${e.objGoalPercent()} % des objets : ${e.objPercent()} % (${st.objects}/${e.levelTotalPigs})`),
     third,
-  ].join('');
+  ]).join('');
   // ce qu'il faut pour ouvrir la porte
   const need = [];
   if (tower) {
@@ -255,11 +258,11 @@ function openStars() {
   for (const lv of LEVELS) {
     const st = levelStars(progress, '', lv.id);
     const a = document.createElement('span'); a.className = 'sg-name'; a.textContent = `${lv.n}. ${lv.name}`;
-    const b = document.createElement('span'); b.className = 'sg-st'; b.innerHTML = starsHtml(st);
+    const b = document.createElement('span'); b.className = 'sg-st'; b.innerHTML = starsHtml(st, lv.id);
     g.append(a, b);
     if (lv.n <= 14 && st.some((x) => !x)) { a.classList.add('sg-miss'); }
   }
-  $('#stars-sub').textContent = `${ts.count}/${ts.need} étoiles des 14 premiers mondes. Elles sont à toi, quel que soit le personnage.`;
+  $('#stars-sub').textContent = `${ts.count} étoiles sur 42 dans les 14 premiers mondes (${ts.need} ouvrent la Tour). Elles sont à toi, quel que soit le personnage.`;
   $('#stars-verify').hidden = !isDevMode();
   $('#dlg-stars').hidden = false;
 }
@@ -273,7 +276,7 @@ $('#stars-verify').addEventListener('click', () => {
 $('#stars-close').addEventListener('click', () => { $('#dlg-stars').hidden = true; });
 
 // ------------------------------------------------------------------ niveaux (choix après le héros)
-const starsHtml = (arr) => arr.map((on) => `<span class="${on ? 'on' : ''}">★</span>`).join('');
+const starsHtml = (arr, id) => arr.slice(0, starSlots(id)).map((on) => `<span class="${on ? 'on' : ''}">★</span>`).join('');
 
 function openLevels(h, { push = true } = {}) {
   hero = h;
@@ -310,7 +313,7 @@ function openLevels(h, { push = true } = {}) {
       <span class="${unlocked ? 'go' : 'lv-tag'}"></span>`;
     card.querySelector('.lv-num').textContent = String(lv.n);
     card.querySelector('.lv-name').textContent = lv.name;
-    card.querySelector('.lv-stars').innerHTML = starsHtml(stars);
+    card.querySelector('.lv-stars').innerHTML = starsHtml(stars, lv.id);
     card.querySelector('.lv-best').textContent = unlocked
       ? (best ? `Meilleur score : ${best}` : 'Pas encore terminé')
       : `Termine « ${levelInfo(lv.requires).name} » pour l'ouvrir`;
@@ -679,9 +682,10 @@ function showVictory() {
   $('#win-sub').textContent = `Niveau ${engine.levelNumber}${info ? ` · ${info.name}` : ''} complété par ${hero.displayName} !`;
   $('#win-score').textContent = `SCORE FINAL: ${engine.score}`;
   $('#win-pigs').textContent = `PIÈCES: ${engine.coinCount}`;
-  $('#win-stars').innerHTML = res ? starsHtml(res.r.stars) : '';
+  $('#win-stars').innerHTML = res ? starsHtml(res.r.stars, engine.currentLevel) : '';
   const bits = [];
   if (res) {
+    if (res.r.kidNoStars) bits.push('👶 Mode enfant : les étoiles ne se gagnent qu\'en mode normal');
     if (res.r.newStars) bits.push(`+${res.r.newStars} étoile${res.r.newStars > 1 ? 's' : ''} gagnée${res.r.newStars > 1 ? 's' : ''}`);
     if (res.r.record && res.r.prevBest) bits.push('nouveau record sur ce niveau !');
     bits.push(`Temps : ${formatTime(res.stats.time)}`);
@@ -691,7 +695,7 @@ function showVictory() {
   }
   if (engine.currentLevel === 'pdg' && !engine.kid) {
     const rw = getOrCreateReward(() => window.prompt('Bravo ! Ton prénom pour le bon ?', '') || '');
-    bits.push(rw.fresh ? `\n💶 Bon à récupérer auprès du vrai Concepteur ! Réservé aux joueurs de la famille, ceux dont le nom figure dans le jeu.\n${rw.name} · ${rw.date} · code ${rw.code}` : `\n💶 Le bon a déjà été gagné (une seule fois) : ${rw.name} · ${rw.date} · code ${rw.code}`);
+    bits.push(rw.fresh ? `\n💶 Bon à récupérer auprès du vrai Concepteur ! Réservé aux joueurs de la famille, ceux dont le nom figure dans le jeu.\n${rw.name} · ${rw.date} · code ${rw.code} · mode normal` : `\n💶 Le bon a déjà été gagné (une seule fois) : ${rw.name} · ${rw.date} · code ${rw.code} · mode normal`);
   }
   const d = defiNote(engine.score);
   setNote($('#win-note'), [d, bits.join(' · ')].filter(Boolean).join('\n'));
@@ -787,7 +791,7 @@ function startGame(h, opts = {}) {
   run = { level: opts.level || 'prairie', seed: opts.seed ?? null, defi: opts.defi || null, from: opts.from || 'menu' };
   results = {};
   engine = new GameEngine(h, audio, () => speech.speakDeathPhrase(), {
-    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, towerTest: !!opts.towerTest, onBossWord: () => speech.speakDeathPhrase(), onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; p.tower.cp = n; saveProgress(p); }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need,
+    startLevel: run.level, seed: run.seed ?? undefined, onLevelComplete: onLevelDone, challenge: challengeMode && !run.defi, kid: kidMode, towerCp, towerTest: !!opts.towerTest, onBossWord: () => speech.speakDeathPhrase(), onCheckpoint: (n) => { const p = loadProgress(); p.tower ||= { cp: 0 }; p.tower.cp = n; saveProgress(p); }, onShield: openShieldDialog, towerStarsOk: towerStars(loadProgress()).count >= towerStars(loadProgress()).need, towerStarsCheck: () => { const t = towerStars(loadProgress()); return t.count >= t.need; },
   });
   overShown = false;
   winShown = false;
@@ -1027,8 +1031,6 @@ const KP_EMO = ['🟥', '🟦', '🟩', '🟨'];
 let kpShown = false; let kpBuf = '';
 function kpRender() {
   const L = engine.level;
-  $('#kp-sheet').textContent = '📄 Feuille du boss : saisis les chiffres dans l\'ordre ' + (L.order || []).map((i) => KP_EMO[i]).join(' ');
-  $('#kp-legend').innerHTML = L.clues.map((q) => `<span class="kp-chip${q.got ? '' : ' empty'}" style="${q.got ? 'background:' + KP_COLS[q.idx] : ''}">${q.got ? q.digit : '?'}</span>`).join('');
   $('#kp-display').innerHTML = [0, 1, 2, 3].map((i) => `<span class="kp-chip">${kpBuf[i] ?? '_'}</span>`).join('');
 }
 function openKeypad() {

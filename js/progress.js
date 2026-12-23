@@ -17,9 +17,13 @@ export const TEASERS = [
 export const PIG_RATIO = 0.75;
 export const levelInfo = (id) => LEVELS.find((l) => l.id === id) || null;
 
+/** Nombre d'étoiles d'un monde : la Tour du Concepteur n'en a qu'une (« Battre le Concepteur »), hors du total des 42. */
+export const starSlots = (id) => (id === 'pdg' ? 1 : 3);
+
 export function starLabels(n) {
   const l = levelInfo(n);
-  return [l && l.id === 'pdg' ? 'Battre le Concepteur' : 'Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
+  if (l && l.id === 'pdg') return ['Battre le Concepteur'];
+  return ['Finir le niveau', `Ramasser ${Math.round(((l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO) * 100)} % des objets`, l ? l.thirdStar.label : ''];
 }
 
 /** Part des objets à ramasser pour l'étoile « objets » dans ce monde. */
@@ -30,6 +34,7 @@ export function computeStars(stats) {
   const l = levelInfo(stats.level);
   const ratio = (l && LEVEL_DEFS[l.id].pigRatio) || PIG_RATIO;
   const pigsOk = stats.totalPigs > 0 && stats.pigs >= Math.ceil(ratio * stats.totalPigs);
+  if (l && l.id === 'pdg') return [true, false, false]; // la Tour : une seule étoile, battre le Concepteur
   let third = false;
   if (l) {
     const t = l.thirdStar;
@@ -37,6 +42,7 @@ export function computeStars(stats) {
     else if (t.type === 'noDeath') third = stats.livesLost === 0;
     else if (t.type === 'stomps') third = (stats.stomps || 0) >= t.value;
     else if (t.type === 'bossClean') third = (stats.bossHits || 0) === 0;
+    else if (t.type === 'bossHitsMax') third = (stats.bossHits || 0) <= t.value;
     else if (t.type === 'flame') third = (stats.flame || 0) === 0;
     else if (t.type === 'slip') third = (stats.slip || 0) === 0;
     else if (t.type === 'codeErr') third = (stats.codeErr || 0) === 0;
@@ -92,15 +98,17 @@ export function recordLevel(heroId, stats) {
   const dev = isDevMode(); // mode test : on calcule les étoiles mais on ne sauvegarde rien
   const h = p.player;
   const lv = (h.levels[stats.level] ||= { stars: [false, false, false], score: 0 });
-  const stars = computeStars(stats);
+  const earned = computeStars(stats);
   let newStars = 0;
-  stars.forEach((on, i) => { if (on && !lv.stars[i]) { lv.stars[i] = true; newStars++; } });
+  // Mode enfant : le niveau compte comme terminé (il ouvre le suivant), mais les étoiles ne sont gagnées qu'en mode normal
+  if (!stats.kid) earned.forEach((on, i) => { if (on && !lv.stars[i]) { lv.stars[i] = true; newStars++; } });
+  const stars = stats.kid ? [...lv.stars] : earned;
   const prevBest = lv.score;
   const record = stats.score > lv.score;
   if (record) lv.score = stats.score;
   if (stats.score > h.best) h.best = stats.score;
   if (!dev) save(p);
-  return { stars, newStars, record, prevBest };
+  return { stars, newStars, record, prevBest, kidNoStars: !!stats.kid };
 }
 
 /** Enregistre un score même sans niveau fini (game over) pour le record du joueur. */
@@ -117,11 +125,11 @@ export function levelStars(p, heroId, n) {
 export function heroSummary(p, heroId) {
   let stars = 0;
   for (const lv of Object.values(p.player.levels)) stars += lv.stars.filter(Boolean).length;
-  return { stars, maxStars: LEVELS.length * 3, best: p.player.best };
+  return { stars, maxStars: (LEVELS.length - 1) * 3 + 1, best: p.player.best };
 }
 
 /** Étoiles des 14 premiers mondes : la condition pour battre le Concepteur (14 × 3 = 42). */
-export const TOWER_STARS_NEEDED = 38;
+export const TOWER_STARS_NEEDED = 40; // sur 42 : on peut en rater 2 dans les 14 premiers mondes
 export function towerStars(p) {
   let n = 0; const miss = [];
   for (const lv of LEVELS.slice(0, -1)) {

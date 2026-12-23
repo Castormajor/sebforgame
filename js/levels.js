@@ -1137,7 +1137,7 @@ export function generateTower() {
   for (const d of [12, 24, 37]) rock(at(0, d));
     mystery(at(0, 7), 3, 'grow'); brick(at(0, 8), 3); brick(at(0, 9), 3); coinRow(at(0, 7), at(0, 9), 4.7);
     mystery(at(0, 18), 4, 'boots'); brick(at(0, 19), 4); coinRow(at(0, 18), at(0, 19), 5.7);
-    platform(at(0, 28), 3); if (first) keys.push({ id: 1, floor: 0, x: (at(0, 29)) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(0, 28), at(0, 30), 5.2);
+    platform(at(0, 28), 3); coinRow(at(0, 28), at(0, 30), 5.2);
     mystery(at(0, 40), 3, 'star'); brick(at(0, 41), 3); coinRow(at(0, 40), at(0, 41), 4.7);
     for (const d of [15, 31]) walker(at(0, d), 'cleanbot', 55);
     walker(at(0, 21), 'suit', 70); walker(at(0, 43), 'suit', 70);
@@ -1149,7 +1149,7 @@ export function generateTower() {
   for (const d of [10, 22, 34, 46]) rock(at(1, d));
     mystery(at(1, 8), 3, 'grow'); brick(at(1, 9), 3); brick(at(1, 10), 3); coinRow(at(1, 8), at(1, 10), 4.7);
     mystery(at(1, 17), 4, 'life'); brick(at(1, 18), 4); coinRow(at(1, 17), at(1, 18), 5.7);
-    platform(at(1, 26), 3); if (first) keys.push({ id: 2, floor: 1, x: at(1, 27) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(1, 26), at(1, 28), 5.2);
+    platform(at(1, 26), 3); coinRow(at(1, 26), at(1, 28), 5.2);
     mystery(at(1, 38), 3, 'star'); brick(at(1, 39), 3); brick(at(1, 40), 3); coinRow(at(1, 38), at(1, 40), 4.7);
     for (const d of [13, 29, 41, 50]) walker(at(1, d), 'suit', 70);
     hopper(at(1, 16), 'printer'); hopper(at(1, 44), 'printer');
@@ -1163,7 +1163,7 @@ export function generateTower() {
   for (const d of [8, 31, 50]) rock(at(2, d));
     mystery(at(2, 11), 3, 'grow'); brick(at(2, 12), 3); brick(at(2, 13), 3); coinRow(at(2, 11), at(2, 13), 4.7);
     mystery(at(2, 27), 4, 'boots'); brick(at(2, 28), 4); coinRow(at(2, 27), at(2, 28), 5.7);
-    platform(at(2, 40), 3); if (first) keys.push({ id: 3, floor: 2, x: at(2, 41) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(2, 40), at(2, 42), 5.2);
+    platform(at(2, 40), 3); coinRow(at(2, 40), at(2, 42), 5.2);
     mystery(at(2, 53), 3, 'star'); brick(at(2, 54), 3); coinRow(at(2, 53), at(2, 54), 4.7);
     for (const d of [16, 20, 36]) fireTraps.push(new FireTrap({ id: fid++, x: at(2, d) * T, y: GROUND_Y, width: T, geyserHeight: GROUND_Y + 20, column: true, skin: 'arc' }));
     winds.push({ x: at(2, 21) * T, w: 6 * T, dir: -1, power: 125, period: 4.4, on: 2.4, t: 0 }, { x: at(2, 44) * T, w: 6 * T, dir: 1, power: 125, period: 4.4, on: 2.4, t: 2.2 });
@@ -1179,13 +1179,28 @@ export function generateTower() {
     mystery(at(3, 7), 3, 'grow'); brick(at(3, 8), 3); coinRow(at(3, 7), at(3, 8), 4.7);
     cloudAt(at(3, 14), 3, 3, true); coinRow(at(3, 14), at(3, 16), 4.5);
     cloudAt(at(3, 18), 4, 3, true); coinRow(at(3, 18), at(3, 20), 5.5);
-    platform(at(3, 29), 3); if (first) keys.push({ id: 4, floor: 3, x: at(3, 30) * T + 20, y: GROUND_Y - 4.2 * T, got: false }); coinRow(at(3, 29), at(3, 31), 5.2);
+    platform(at(3, 29), 3); coinRow(at(3, 29), at(3, 31), 5.2);
     mystery(at(3, 34), 4, 'life'); coinRow(at(3, 34), at(3, 34), 5.7);
     cloudAt(at(3, 44), 3, 3, true); coinRow(at(3, 44), at(3, 46), 4.5);
     mystery(at(3, 50), 3, 'star'); brick(at(3, 51), 3); coinRow(at(3, 50), at(3, 51), 4.7);
     for (const d of [12, 22, 33, 47]) walker(at(3, d), 'robot', 65);
     drone(at(3, 17), 120); drone(at(3, 30), 150); drone(at(3, 45), 120);
     hazards.push({ id: hid++, kind: 'laser', x: at(3, 21) * T, w: 2 * T }, { id: hid++, kind: 'laser', x: at(3, 37) * T, w: 2 * T }, { id: hid++, kind: 'laser', x: at(3, 48) * T, w: 2 * T });
+  }
+
+  // clés USB : une par étage, cachée dans un ennemi tiré au sort au moment de l'arrivée (plus d'objet posé)
+  for (let f = 0; f < 4; f++) keys.push({ id: f + 1, floor: f, x: 0, y: 0, got: false, dropped: false, carrier: null });
+  // plus d'ennemis au sol (environ un tiers de plus), robots blindés (2 sauts), un faux robot voleur par étage
+  const inFloor = (e, f) => e.x >= floors[f].from * T && e.x < floors[f].to * T;
+  for (let f = 0; f < 4; f++) {
+    const ground = enemies.filter((e) => inFloor(e, f) && (e.type === EnemyType.GROUND_WALKER || e.type === EnemyType.FROG));
+    const twins = [];
+    ground.forEach((e, i) => {
+      if (i % 3 === 2 && e.type === EnemyType.GROUND_WALKER) { eid++; twins.push(new Enemy({ id: eid, x: e.x + 110, y: e.y, vx: eid % 2 === 0 ? -Math.abs(e.vx) : Math.abs(e.vx), type: EnemyType.GROUND_WALKER, skin: e.skin })); }
+    });
+    enemies.push(...twins);
+    enemies.filter((e) => inFloor(e, f) && e.type === EnemyType.GROUND_WALKER).forEach((e, i) => { if (i % 3 === 1) e.twoStomp = true; });
+    eid++; const th = new Enemy({ id: eid, x: (floors[f].from + [48, 52, 37, 32][f]) * T, y: GROUND_Y - 38, width: 34, height: 38, vx: -50, type: EnemyType.GROUND_WALKER, skin: 'thief' }); th.thief = true; enemies.push(th);
   }
 
   // arène de l'IA
@@ -1659,7 +1674,11 @@ LEVEL_DEFS.hopital.post = (L) => {
 
   // brancards qui traversent (on peut leur sauter dessus)
   L.cars = []; L.poles = [];
-  L.trafficZones = [{ from: 8, to: Math.floor(L.arena.left / T) - 8, interval: 6, speed: 135, timer: 3, kind: 'gurney' }];
+  // brancards lancés à fond (un feu rouge clignote sur le bord de l'écran juste avant) ; une ambulance traverse de temps en temps, sirène et cloche avant d'accélérer
+  const zEnd = Math.floor(L.arena.left / T) - 8;
+  L.trafficZones = [{ from: 8, to: zEnd, interval: 5, speed: 175, timer: 3, kind: 'gurney' }, { from: 14, to: zEnd, interval: 15, speed: 85, timer: 9, kind: 'ambulance' }];
+  // infirmières lanceuses : une sur deux lance une seringue en cloche (avertissement avant le tir)
+  L.enemies.filter((n) => n.skin === 'nurse').forEach((n, i) => { if (i % 2 === 0) n.thrower = true; });
   return L;
 };
 
@@ -1718,9 +1737,13 @@ LEVEL_DEFS.bureau.post = (L) => {
   const carrier = new Enemy({ id: 9001, x: L.clues[2].tile * T, y: GROUND_Y - 42, vx: 90, type: EnemyType.GROUND_WALKER, skin: 'intern' });
   carrier.carrier = true; L.enemies.push(carrier); L.clues[2].carrierId = 9001;
 
+  // faux indices : des papiers qui ressemblent aux vrais mais ne donnent aucun chiffre (ils font perdre du temps)
+  const FAKE = ['une recette de quiche', 'le menu de la cantine', 'une facture de photocopieuse', 'une note : « ne pas déranger »'];
+  L.decoys = [0.1, 0.32, 0.52, 0.74].map((f, i) => { const t = put(Math.round(lim * f), 4); return t === null ? null : { id: 50 + i, x: t * T + 20, y: GROUND_Y - (i % 2 ? 60 : 150), got: false, msg: FAKE[i] }; }).filter(Boolean);
+
   // lasers : un faisceau vertical qui s'allume en rythme (alerte avant) ; à enjamber d'un saut
   L.steams = [];
-  const laserTiles = []; for (let t = 11; t < lim; t += 14) laserTiles.push(put(t, 4));
+  const laserTiles = []; for (let t = 11; t < lim; t += 12) laserTiles.push(put(t, 4)); // un laser toutes les 12 cases environ
   laserTiles.filter((t) => t !== null).forEach((t, i) => L.steams.push({ id: i + 1, kind: 'laser', x: t * T + 12, w: 16, h: 105, period: 4.4, off: i * 0.9 }));
 
   // 2) deux lasers de part et d'autre du chiffre n°2
@@ -1738,7 +1761,7 @@ LEVEL_DEFS.rue.thirdStar = { type: 'stomps', value: 10, label: 'Écraser 10 enne
 LEVEL_DEFS.maison.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
 LEVEL_DEFS.plage.thirdStar = { type: 'time', value: 180, label: 'Finir en moins de 3 minutes' };
 LEVEL_DEFS.volcan.thirdStar = { type: 'flame', value: 0, label: 'Ne toucher aucune colonne de flamme' };
-LEVEL_DEFS.vaches.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
+LEVEL_DEFS.vaches.thirdStar = { type: 'bossHitsMax', value: 1, label: 'Battre le boss en étant touché 1 fois maximum' };
 LEVEL_DEFS.parc.thirdStar = { type: 'time', value: 150, label: 'Finir en moins de 2 min 30' };
 LEVEL_DEFS.soins.thirdStar = { type: 'slip', value: 0, label: 'Ne glisser sur aucune flaque' };
 LEVEL_DEFS.hopital.thirdStar = { type: 'bossClean', value: 0, label: 'Battre le boss sans être touché' };
@@ -1794,12 +1817,16 @@ addFlyers('parc', 'balloon', [30, 52, 75, 100, 125]);
 addFlyers('soins', 'steamcloud', [34, 58, 84, 110, 132]);
 addFlyers('hopital', 'microbe', [28, 50, 72, 96, 120, 140]);
 addFlyers('bureau', 'camera', [34, 60, 90, 118, 138]);
+{ // caméras de surveillance du bureau : un faisceau qui balaie le sol, être repéré déclenche l'alarme (10 s, robots de sécurité)
+  const prevPost = LEVEL_DEFS.bureau.post;
+  LEVEL_DEFS.bureau.post = (L) => { const out = prevPost ? prevPost(L) : L; out.enemies.forEach((e) => { if (e.skin === 'camera') e.beam = true; }); return out; };
+}
 
 // La Tour (v2.25) : niveau construit à la main (5 étages), sans allongement automatique ni ajouts de post-traitement
 LEVEL_DEFS.pdg.noStretch = true;
 LEVEL_DEFS.pdg.post = null;
 LEVEL_DEFS.pdg.rawGenerate = generateTower;
 LEVEL_DEFS.pdg.generate = () => generateTower();
-LEVEL_DEFS.pdg.thirdStar = { type: 'bossClean', value: 0, label: 'Battre l\'IA et le Concepteur sans être touché' };
+LEVEL_DEFS.pdg.thirdStar = { type: 'none', value: 0, label: '' }; // la Tour n'a qu'une étoile : battre le Concepteur
 // La Tour : plus d'objet caché (on ne peut pas revenir à un étage déjà quitté, il aurait pu bloquer la porte finale)
 delete LEVEL_DEFS.pdg.hidden;
