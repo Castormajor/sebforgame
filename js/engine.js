@@ -1079,8 +1079,14 @@ export class GameEngine {
     const pBounds = p.bounds();
     const blocksToRemove = new Set();
 
-    for (const block of this.level.blocks) {
-      if (!block.overlapsRect(pBounds)) continue;
+    // Tête contre un rang de blocs : on traite d'abord le bloc le plus recouvert par la tête, pas celui qui vient en premier dans la liste
+    // (sinon un nuage ou une brique voisine « mange » le coup et le point d'interrogation ne réagit pas)
+    const touching = this.level.blocks.filter((bk) => bk.overlapsRect(pBounds));
+    if (p.vy < 0 && touching.length > 1) {
+      const ov = (bk) => Math.min(pBounds.right, bk.x + bk.width) - Math.max(pBounds.left, bk.x);
+      touching.sort((m, n) => ov(n) - ov(m));
+    }
+    for (const block of touching) {
       const bTop = block.top;
       const bBottom = block.bottom;
 

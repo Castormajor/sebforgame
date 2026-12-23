@@ -1587,6 +1587,22 @@ LEVEL_DEFS.soins.post = (L) => {
   // 3 nuages de vapeur (la mission) : un jet de vapeur juste à côté, pour pimenter
   const cloudTiles = [Math.round(lim * 0.2), Math.round(lim * 0.52), Math.round(lim * 0.82)].map((t) => put(t) ?? t);
   L.clouds = cloudTiles.map((t, i) => ({ id: i + 1, x: t * T + 20, y: GROUND_Y - 56, r: 62, hold: 0, done: false }));
+  // les flaques ne doivent jamais recouvrir un nuage (sinon l'étoile « aucune flaque » serait impossible) : on les décale à 3 cases au moins
+  const cl3 = L.clouds.map((c) => ({ a: (c.x - c.r) / T - 3, b: (c.x + c.r) / T + 3 }));
+  const slips = (L.hazards || []).filter((h) => h.kind === 'slip');
+  const hitsCloud = (f, t) => cl3.some((c) => f < c.b && t > c.a);
+  const hitsSlip = (f, t, me) => slips.some((o) => o !== me && !o.gone && f < (o.x + o.w) / T + 1 && t > o.x / T - 1);
+  for (const h of slips) {
+    const f0 = h.x / T; const t0 = (h.x + h.w) / T; if (!hitsCloud(f0, t0)) continue;
+    let placed = false;
+    for (let d = 1; d <= 40 && !placed; d++) for (const s of [-1, 1]) {
+      const f = f0 + s * d; const t = t0 + s * d;
+      if (f > 6 && t < lim - 4 && !hitsCloud(f, t) && !hitsSlip(f, t, h)) { h.x = f * T; placed = true; break; }
+    }
+    if (!placed) h.gone = true;
+  }
+  if (L.hazards) L.hazards = L.hazards.filter((h) => !h.gone);
+
   // pas d'ennemi posté sur un nuage (sinon impossible à tenir) : seuls les jets de vapeur et les pierres chaudes y rôdent
   L.enemies = L.enemies.filter((n) => !cloudTiles.some((t) => Math.abs(n.x / T - t) < 7));
 
