@@ -1,3 +1,7 @@
+## v2.29.2
+
+Matt : la sieste ne le protège plus que pendant ses 2 premières secondes. Ensuite il redevient vulnérable (la bulle de sieste passe du bleu à l'orange et « Plus protégé ! » s'affiche). Il suffit de bouger puis de se rendormir pour retrouver 2 secondes de protection.
+
 ## v2.29.1
 
 Les étoiles se jugent maintenant partie par partie.

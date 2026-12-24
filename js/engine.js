@@ -31,6 +31,7 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+const MATT_NAP_IMMUNITY = 2.0; // secondes d'invincibilité au début de la sieste de Matt
 const ELEV_MOVE_T = 9.4; const ELEV_END_T = 10.0; // la scène dure 10 s (ding à 9,4 s)
 
 export class GameEngine {
@@ -455,7 +456,7 @@ export class GameEngine {
       if (p.isGrounded && !this.inputLeft && !this.inputRight && !this.inputJump && !this.inputDown && Math.abs(p.vx) < 5) {
         p.idleTimer += safeDt;
         if (p.idleTimer >= 1.5 && !p.isSleeping) {
-          p.isSleeping = true;
+          p.isSleeping = true; p.sleepTime = 0;
           this.floatingTexts.push(new FloatingText(p.x + 8, p.y - 18, 'Zzz...', '#00E5FF'));
         }
       } else if (this.inputLeft || this.inputRight || this.inputJump || this.inputDown || Math.abs(p.vx) >= 5) {
@@ -463,6 +464,8 @@ export class GameEngine {
       }
 
       if (p.isSleeping) {
+        const wasProtected = p.sleepTime < MATT_NAP_IMMUNITY; p.sleepTime = (p.sleepTime || 0) + safeDt;
+        if (wasProtected && p.sleepTime >= MATT_NAP_IMMUNITY) this.floatingTexts.push(new FloatingText(p.x - 10, p.y - 30, 'Plus protégé !', '#FF8A65'));
         this.mattZzzParticleTimer += safeDt;
         if (this.mattZzzParticleTimer >= 0.85) {
           this.mattZzzParticleTimer = 0;
@@ -787,7 +790,7 @@ export class GameEngine {
           }
 
           // Contact : -1 vie. Matt immunisé en sieste, Sandy immunisée en rage.
-          const isImmune = (this.heroId === 'MATT' && p.isSleeping) || (this.heroId === 'SANDY' && p.rageTimer > 0);
+          const isImmune = (this.heroId === 'MATT' && this.mattNapShield()) || (this.heroId === 'SANDY' && p.rageTimer > 0);
           if (!isImmune && overlaps(pBounds, trap.lethalBounds()) && p.invincibilityTimer <= 0 && !p.isDead) {
             this.lvlStats.flame++;
             this.triggerLifeLoss(false);
@@ -1440,7 +1443,7 @@ export class GameEngine {
         }
 
         // Matt en sieste : immunisé
-        if (this.heroId === 'MATT' && p.isSleeping) continue;
+        if (this.heroId === 'MATT' && this.mattNapShield()) continue;
 
         const playerFoot = p.y + p.height;
         const isDownwardStomp = p.vy > 0 && (playerFoot - enemy.y) < 24 && enemy.type !== EnemyType.SHOOTER;
@@ -2785,11 +2788,14 @@ export class GameEngine {
   /** Coup reçu pendant le combat de boss (étoile « boss sans être touché »). */
   noteHit() { if (this.level.arena && this.player.x > this.level.arena.left - 40) this.lvlStats.bossHits++; }
 
+  /** Matt : la sieste ne protège que pendant les 2 premières secondes. */
+  mattNapShield() { const p = this.player; return !!p.isSleeping && (p.sleepTime || 0) < MATT_NAP_IMMUNITY; }
+
   takeHeartDamage() {
     const p = this.player;
     const hero = this.heroId;
 
-    if (hero === 'MATT' && p.isSleeping) return;
+    if (hero === 'MATT' && this.mattNapShield()) return;
     if (hero === 'SANDY' && p.rageTimer > 0) return;
 
     if (this.starTimer > 0) return; // étoile : invincible

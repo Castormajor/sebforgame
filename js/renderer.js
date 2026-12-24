@@ -3720,7 +3720,7 @@ export function drawPlayer(player, hero, camX, fx = {}) {
     const by = ry - 22;
     circ('#FFFFFF', 4, bx - 10, by + 12);
     circ('#FFFFFF', 6, bx - 4, by + 6);
-    fillRR('#00E5FF', bx, by - 14, 36, 20, 10);
+    fillRR((player.sleepTime || 0) < 2 ? '#00E5FF' : '#FF8A65', bx, by - 14, 36, 20, 10); // bleu = protégé, orange = vulnérable
     strokeRR('#FFFFFF', bx, by - 14, 36, 20, 10, 1.5);
   }
 

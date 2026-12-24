@@ -53,7 +53,7 @@ export const HEROES = [
     skin: '#FFD180',
     tagLine: "Vitesse maximale, rien ne peut l'arrêter !",
     comicTraitTitle: 'Grosse flemme',
-    comicTraitDesc: 'Invincible pendant la sieste',
+    comicTraitDesc: 'Invincible 2 s au début de la sieste',
     badgeLabel: 'Grosse flemme',
   },
   {

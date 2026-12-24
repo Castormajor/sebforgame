@@ -330,6 +330,7 @@ export class Player {
     // Traits comiques
     this.rageTimer = 0; //       Sandy : 4 s de rage, invincible, taille x2
     this.idleTimer = 0; //       Matt : compteur d'inactivité avant la sieste
+    this.sleepTime = 0; //       Matt : durée de la sieste en cours (protégé les 2 premières secondes)
     this.isSleeping = false; //  Matt : Zzz, 100 % immunisé
     this.orbitingPigs = 0; //    Chacha : 0..3 cochons gardes du corps
   }
